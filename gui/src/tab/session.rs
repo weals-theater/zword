@@ -144,7 +144,11 @@ impl Tab {
         };
         if self.session.attached && self.session.id.is_some() && !client.is_alive() {
             self.session.id = None;
-            let message = "The local session has disconnected.".to_owned();
+            let message = tr!(
+                "The local session has disconnected.",
+                "Связь с локальным сеансом потеряна."
+            )
+            .to_owned();
             self.state.server = crate::model::ServerState::Failed {
                 message: message.clone(),
             };
@@ -273,9 +277,10 @@ impl Tab {
             match answer {
                 Some(Ok(saved)) => self.apply_saved_names(saved, batch, now),
                 Some(Err(message)) => {
-                    self.state
-                        .activity
-                        .log(format!("Agent renames were not read ({message})"));
+                    self.state.activity.log(tr_format!(
+                        "Agent renames were not read ({message})",
+                        "Не удалось прочитать переименования агента ({message})"
+                    ));
                 }
                 None => {}
             }
@@ -330,8 +335,9 @@ impl Tab {
                 .update_function_annotation_by(change.address, change.name, change.by);
         }
         if renamed > 0 && batch.agent {
-            self.state.activity.log(format!(
+            self.state.activity.log(tr_format!(
                 "Agent renamed {}",
+                "Агент переименовал {}",
                 text::counted(renamed, "function", "functions")
             ));
         }
@@ -390,9 +396,10 @@ impl Tab {
             }
             if self.session.pending_store.as_deref() == Some(destination.binary_id.as_str()) {
                 self.session.pending_store = None;
-                self.state
-                    .activity
-                    .error("The session artifact could not be opened.");
+                self.state.activity.error(tr!(
+                    "The session artifact could not be opened.",
+                    "Не удалось открыть объект сеанса."
+                ));
                 return;
             }
             // Established tabs route other binaries to their own tab above.
@@ -483,9 +490,10 @@ impl Tab {
             self.pending_instruction = None;
         } else {
             self.session.lines = None;
-            self.state
-                .activity
-                .error("The requested pseudocode lines are unavailable.");
+            self.state.activity.error(tr!(
+                "The requested pseudocode lines are unavailable.",
+                "Запрошенные строки псевдокода недоступны."
+            ));
         }
     }
 

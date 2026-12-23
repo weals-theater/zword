@@ -108,8 +108,12 @@ impl Picker {
     /// Here (never a guessed function). Made where `function` is open.
     pub(crate) fn define_function(address: u64, function: Option<u64>) -> Self {
         Self {
-            title: "No Function Here".into(),
-            note: Some(format!("{} is in no known function.", text::addr(address))),
+            title: tr!("No Function Here", "Функция не найдена").into(),
+            note: Some(tr_format!(
+                "{} is in no known function.",
+                "Ни одна известная функция не содержит адрес {}.",
+                text::addr(address)
+            )),
             choices: vec![Choice {
                 label: item_menu::ItemAction::DefineFunction.label().to_owned(),
                 detail: text::addr(address),
@@ -159,12 +163,14 @@ fn direct_target(instruction: &Instruction) -> Option<u64> {
 /// How a callee row is reached, as the picker says it.
 fn via_label(via: Option<&str>) -> &'static str {
     match via {
-        Some("call") => "direct call",
-        Some("tail_jump") => "tail call",
-        Some("conditional_branch") => "conditional branch",
-        Some("call_through_slot") | Some("jump_through_slot") => "through a pointer slot",
-        Some("objc_message_send") => "message send",
-        _ => "listed by the engine",
+        Some("call") => tr!("direct call", "прямой вызов"),
+        Some("tail_jump") => tr!("tail call", "хвостовой вызов"),
+        Some("conditional_branch") => tr!("conditional branch", "условный переход"),
+        Some("call_through_slot") | Some("jump_through_slot") => {
+            tr!("through a pointer slot", "через ячейку указателя")
+        }
+        Some("objc_message_send") => tr!("message send", "отправка сообщения"),
+        _ => tr!("listed by the engine", "по данным движка"),
     }
 }
 
@@ -229,7 +235,13 @@ impl Tab {
     /// it calls directly, else the picker asks which.
     pub(crate) fn step_into_from(&mut self, ctx: &egui::Context, from: StepFrom) {
         let Some(view) = self.state.view.as_ref() else {
-            widgets::flash(ctx, "Open a function to step into its calls");
+            widgets::flash(
+                ctx,
+                tr!(
+                    "Open a function to step into its calls",
+                    "Откройте функцию для перехода к её вызовам"
+                ),
+            );
             return;
         };
         match (from, view.selected_line, view.selected_instruction) {
@@ -238,7 +250,13 @@ impl Tab {
                 self.step_from_line(ctx, line, marked.as_deref());
             }
             (_, _, Some(site)) => self.step_from_site(ctx, site),
-            _ => widgets::flash(ctx, "Put the cursor on a call to step into it"),
+            _ => widgets::flash(
+                ctx,
+                tr!(
+                    "Put the cursor on a call to step into it",
+                    "Установите курсор на вызов, чтобы войти в функцию"
+                ),
+            ),
         }
     }
 
@@ -253,7 +271,9 @@ impl Tab {
             },
         };
         match step {
-            LineStep::NoCall => widgets::flash(ctx, "No call on this line"),
+            LineStep::NoCall => {
+                widgets::flash(ctx, tr!("No call on this line", "В этой строке нет вызова"))
+            }
             LineStep::Site(site) => self.step_from_site(ctx, site),
             LineStep::Pick(picker) => self.nav.step.picker = Some(picker),
         }
@@ -295,20 +315,28 @@ impl Tab {
                 let (label, kind) = match view.exact_instruction(site) {
                     Some(instruction) => match direct_target(instruction) {
                         Some(target) => (self.address_label(target), "call"),
-                        None => (instruction.text.trim().to_owned(), "indirect call"),
+                        None => (
+                            instruction.text.trim().to_owned(),
+                            tr!("indirect call", "косвенный вызов"),
+                        ),
                     },
                     None => (text::addr(site), "call"),
                 };
                 Choice {
                     label,
-                    detail: format!("{kind} at {}", text::addr(site)),
+                    detail: tr_format!("{kind} at {}", "{kind} по адресу {}", text::addr(site)),
                     goes: Goes::Call(site),
                 }
             })
             .collect();
         LineStep::Pick(Picker {
-            title: "Step Into Which Call?".into(),
-            note: Some(format!("Line {} makes {} calls.", index + 1, sites.len())),
+            title: tr!("Step Into Which Call?", "В какой вызов войти?").into(),
+            note: Some(tr_format!(
+                "Line {} makes {} calls.",
+                "Строка {} содержит вызовы ({})",
+                index + 1,
+                sites.len()
+            )),
             choices,
             selected: 0,
             function: Some(function_entry(view)),
@@ -322,9 +350,17 @@ impl Tab {
         };
         let Some(instruction) = view.exact_instruction(site).cloned() else {
             let why = if view.disasm_loading {
-                "The disassembly is still loading".to_owned()
+                tr!(
+                    "The disassembly is still loading",
+                    "Ассемблерный код ещё загружается"
+                )
+                .to_owned()
             } else {
-                format!("The instruction at {} is not decoded", text::addr(site))
+                tr_format!(
+                    "The instruction at {} is not decoded",
+                    "Инструкция по адресу {} не декодирована",
+                    text::addr(site)
+                )
             };
             widgets::flash(ctx, why);
             return;
@@ -335,7 +371,13 @@ impl Tab {
             .any(|line| line.call_sites.iter().any(|span| span.address == site));
         let call = instruction.text.trim().to_owned();
         if !cited_call && !is_call(&instruction.text) {
-            widgets::flash(ctx, format!("{call} is not a call; Enter follows a branch"));
+            widgets::flash(
+                ctx,
+                tr_format!(
+                    "{call} is not a call; Enter follows a branch",
+                    "{call} не является вызовом. Нажмите Enter для перехода по ветви"
+                ),
+            );
             return;
         }
         match direct_target(&instruction) {
@@ -352,8 +394,9 @@ impl Tab {
         if !known {
             widgets::flash(
                 ctx,
-                format!(
+                tr_format!(
                     "No listed function holds {}: showing its bytes",
+                    "По адресу {} нет известной функции. Показаны байты",
                     text::addr(target)
                 ),
             );
@@ -377,7 +420,13 @@ impl Tab {
             call: call.clone(),
         };
         if self.nav.step.asked.as_ref() == Some(&ask) && self.nav.step.read.pending() {
-            widgets::flash(ctx, format!("Still reading the targets of {call}…"));
+            widgets::flash(
+                ctx,
+                tr_format!(
+                    "Still reading the targets of {call}…",
+                    "Цели {call} ещё загружаются…"
+                ),
+            );
             return;
         }
         let function = ask.function;
@@ -389,7 +438,13 @@ impl Tab {
             .request(ctx, &self.worker, move |worker, current| {
                 read_callees(worker, &binary_id, function, current)
             });
-        widgets::flash(ctx, format!("Reading the known targets of {call}…"));
+        widgets::flash(
+            ctx,
+            tr_format!(
+                "Reading the known targets of {call}…",
+                "Чтение известных целей {call}…"
+            ),
+        );
     }
 
     /// Each frame: take the targets read for an indirect call, close a
@@ -410,8 +465,9 @@ impl Tab {
             if open == Some((ask.generation, ask.binary_id.clone(), ask.function)) {
                 self.step_targets(ctx, ask.site, &ask.call, result);
             } else {
-                self.state.activity.log(format!(
+                self.state.activity.log(tr_format!(
                     "The targets of {} at {} came back after the tab moved on",
+                    "Цели {} по адресу {} получены после перехода в другое место",
                     ask.call,
                     text::addr(ask.site)
                 ));
@@ -442,14 +498,19 @@ impl Tab {
             Ok(callees) => callees,
             Err(error) => {
                 let error = text::error_text(&error);
-                self.state.activity.error(format!(
+                self.state.activity.error(tr_format!(
                     "Could not read the targets of {call} at {}: {}",
+                    "Не удалось прочитать цели {call} по адресу {} ({})",
                     text::addr(site),
                     error.detail.as_deref().unwrap_or(&error.message)
                 ));
                 widgets::flash(
                     ctx,
-                    format!("Could not read the targets of {call}: {}", error.message),
+                    tr_format!(
+                        "Could not read the targets of {call}: {}",
+                        "Не удалось прочитать цели {call} ({})",
+                        error.message
+                    ),
                 );
                 return;
             }
@@ -476,8 +537,10 @@ impl Tab {
                     (Some(name), Some(library)) => format!("{name} ({library})"),
                     (Some(name), None) => name.clone(),
                     (None, _) => row.address.map_or_else(
-                        || "a pointer slot".to_owned(),
-                        |slot| format!("the slot at {}", text::addr(slot)),
+                        || tr!("a pointer slot", "ячейка указателя").to_owned(),
+                        |slot| {
+                            tr_format!("the slot at {}", "ячейка по адресу {}", text::addr(slot))
+                        },
                     ),
                 }),
             }
@@ -486,16 +549,23 @@ impl Tab {
         if !choices.is_empty() {
             let mut notes = Vec::new();
             if !slots.is_empty() {
-                notes.push(format!(
+                notes.push(tr_format!(
                     "Also through a pointer slot, not in this file: {}.",
+                    "Есть переход через указатель за пределы файла ({}).",
                     slots.join(", ")
                 ));
             }
             if partial {
-                notes.push("The engine's call index is partial: there may be others.".into());
+                notes.push(
+                    tr!(
+                        "The engine's call index is partial: there may be others.",
+                        "Индекс вызовов неполон. Возможны другие цели."
+                    )
+                    .into(),
+                );
             }
             self.nav.step.picker = Some(Picker {
-                title: format!("Step Into {call}"),
+                title: tr_format!("Step Into {call}", "Перейти в {call}"),
                 note: (!notes.is_empty()).then(|| notes.join(" ")),
                 choices,
                 selected: 0,
@@ -504,25 +574,36 @@ impl Tab {
             return;
         }
         let why = if let Some(slot) = slots.first() {
-            format!("{call} calls {slot} through a pointer slot: its code is not in this file")
+            tr_format!(
+                "{call} calls {slot} through a pointer slot: its code is not in this file",
+                "{call} вызывает {slot} через указатель. Код находится в другом файле"
+            )
         } else if partial {
-            format!("No known target for {call}: the engine's call index is partial")
+            tr_format!(
+                "No known target for {call}: the engine's call index is partial",
+                "Неизвестна цель {call}. Индекс вызовов неполон"
+            )
         } else if callees.more
             || callees
                 .rows
                 .iter()
                 .any(|row| row.call_site_count > row.call_sites.len())
         {
-            format!("No target listed for {call}: the engine lists some call sites only in part")
+            tr_format!(
+                "No target listed for {call}: the engine lists some call sites only in part",
+                "Цель {call} отсутствует в неполном списке мест вызова"
+            )
         } else {
             format!(
                 "No resolved target for {call}: the engine does not follow calls through \
                  registers or virtual tables"
             )
         };
-        self.state
-            .activity
-            .log(format!("Step Into at {}: {why}", text::addr(site)));
+        self.state.activity.log(tr_format!(
+            "Step Into at {}: {why}",
+            "Переход по адресу {} невозможен ({why})",
+            text::addr(site)
+        ));
         widgets::flash(ctx, why);
     }
 
@@ -587,9 +668,15 @@ impl Tab {
                 // The keys as this platform writes them (↩ or Enter).
                 let enter = text::key_name(Key::Enter, crate::shortcuts::is_mac());
                 let hint = if defines {
-                    format!("{enter} creates it · Esc closes")
+                    tr_format!(
+                        "{enter} creates it · Esc closes",
+                        "{enter} — создать · Esc — закрыть"
+                    )
                 } else {
-                    format!("{enter} steps in · Back returns to the call")
+                    tr_format!(
+                        "{enter} steps in · Back returns to the call",
+                        "{enter} — войти · Назад — вернуться к вызову"
+                    )
                 };
                 ui.label(text::caption(hint).color(DARK.text_weak));
             });
@@ -659,7 +746,13 @@ impl Tab {
                 let before = view.selected_instruction;
                 let last = view.instructions.last().map(|i| i.address);
                 if before.is_some() && before == last {
-                    widgets::flash(ctx, "This is the function's last instruction");
+                    widgets::flash(
+                        ctx,
+                        tr!(
+                            "This is the function's last instruction",
+                            "Это последняя инструкция функции"
+                        ),
+                    );
                     return;
                 }
                 self.step_instruction(ctx, CursorKey::Down);
@@ -675,10 +768,20 @@ impl Tab {
                     .map(|(index, _)| index);
                 match next {
                     Some(line) => self.cursor_to_line(ctx, line),
-                    None if view.pseudocode_loading => {
-                        widgets::flash(ctx, "The pseudocode is still loading")
-                    }
-                    None => widgets::flash(ctx, "This is the function's last statement"),
+                    None if view.pseudocode_loading => widgets::flash(
+                        ctx,
+                        tr!(
+                            "The pseudocode is still loading",
+                            "Псевдокод ещё загружается"
+                        ),
+                    ),
+                    None => widgets::flash(
+                        ctx,
+                        tr!(
+                            "This is the function's last statement",
+                            "Это последний оператор функции"
+                        ),
+                    ),
                 }
             }
         }

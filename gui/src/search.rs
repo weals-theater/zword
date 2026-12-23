@@ -44,9 +44,9 @@ impl Kind {
 
     pub fn label(self) -> &'static str {
         match self {
-            Kind::Bytes => "Bytes",
-            Kind::Constants => "Constants",
-            Kind::Instructions => "Instructions",
+            Kind::Bytes => tr!("Bytes", "Байты"),
+            Kind::Constants => tr!("Constants", "Константы"),
+            Kind::Instructions => tr!("Instructions", "Инструкции"),
         }
     }
 
@@ -60,9 +60,18 @@ impl Kind {
 
     fn hint(self) -> &'static str {
         match self {
-            Kind::Bytes => "Hex bytes, ?? for any byte: 48 8b ?? 24",
-            Kind::Constants => "Value (0x68, 104) or name (crc32, sha256_k)",
-            Kind::Instructions => "Pattern: bl ->malloc; mov r64, imm",
+            Kind::Bytes => tr!(
+                "Hex bytes, ?? for any byte: 48 8b ?? 24",
+                "Байты в HEX, ?? — любой байт, например 48 8b ?? 24"
+            ),
+            Kind::Constants => tr!(
+                "Value (0x68, 104) or name (crc32, sha256_k)",
+                "Значение (0x68, 104) или имя (crc32, sha256_k)"
+            ),
+            Kind::Instructions => tr!(
+                "Pattern: bl ->malloc; mov r64, imm",
+                "Шаблон инструкции, например bl ->malloc или mov r64, imm"
+            ),
         }
     }
 }
@@ -133,13 +142,19 @@ impl Page {
                     next_cursor: None,
                     message: Some(crate::mcp::tools::reply_message(
                         reply,
-                        "The server cannot search this binary this way.",
+                        tr!(
+                            "The server cannot search this binary this way.",
+                            "Сервер не поддерживает такой поиск в этом файле."
+                        ),
                     )),
                 });
             }
             return Err(crate::mcp::tools::reply_message(
                 reply,
-                "The server returned no search hits.",
+                tr!(
+                    "The server returned no search hits.",
+                    "Сервер не вернул результаты поиска."
+                ),
             ));
         };
         let hits = hits
@@ -154,7 +169,9 @@ impl Page {
                     hit["kind"]
                         .as_str()
                         .map(|kind| match hit["width"].as_u64() {
-                            Some(width) => format!("{kind} · {width}-bit"),
+                            Some(width) => {
+                                tr_format!("{kind} · {width}-bit", "{kind} · {width} бит")
+                            }
                             None => kind.to_owned(),
                         })
                 });
@@ -333,8 +350,9 @@ impl Mode {
         let loaded = self.hits.len();
         match (self.total, self.total_at_least) {
             (Some(total), false) => text::progress(loaded, Some(total as usize)),
-            (Some(total), true) => format!(
+            (Some(total), true) => tr_format!(
                 "{} of at least {}",
+                "{} из как минимум {}",
                 text::grouped(loaded as u64),
                 text::grouped(total)
             ),
@@ -403,7 +421,11 @@ impl Search {
         binary: Option<(u64, &str)>,
     ) -> Option<Action> {
         let Some((generation, binary_id)) = binary else {
-            widgets::empty_state(ui, "Open a binary to search it.", None);
+            widgets::empty_state(
+                ui,
+                tr!("Open a binary to search it.", "Для поиска откройте файл."),
+                None,
+            );
             return None;
         };
         self.select_binary(generation, binary_id);
@@ -428,12 +450,19 @@ impl Search {
         if suggests_instruction(kind, &typed) {
             let mut instead = false;
             ui.horizontal(|ui| {
-                ui.label(text::caption(format!(
-                    "\u{201c}{typed}\u{201d} is not a byte pattern."
+                ui.label(text::caption(tr_format!(
+                    "\u{201c}{typed}\u{201d} is not a byte pattern.",
+                    "«{typed}» не соответствует шаблону байтов."
                 )));
                 instead = ui
-                    .add(widgets::small_action("Search as Instruction"))
-                    .on_hover_text("Search for it as an instruction pattern")
+                    .add(widgets::small_action(tr!(
+                        "Search as Instruction",
+                        "Искать как инструкцию"
+                    )))
+                    .on_hover_text(tr!(
+                        "Search for it as an instruction pattern",
+                        "Использовать как шаблон инструкции"
+                    ))
                     .clicked();
             });
             if instead {
@@ -465,8 +494,10 @@ impl Search {
         if let Some(error) = &mode.error {
             ui.horizontal(|ui| {
                 crate::overview::error_line(ui, error);
-                retry =
-                    mode.next_cursor.is_some() && ui.add(widgets::small_action("Retry")).clicked();
+                retry = mode.next_cursor.is_some()
+                    && ui
+                        .add(widgets::small_action(tr!("Retry", "Повторить")))
+                        .clicked();
             });
         }
         if let Some(message) = &mode.message {
@@ -474,9 +505,12 @@ impl Search {
         }
         if mode.hits.is_empty() && mode.status.as_ref().is_some_and(Status::has_answer) {
             let note = if mode.total_at_least || mode.status != Some(Status::Complete) {
-                "No hits in the part searched so far. This is not evidence of absence."
+                tr!(
+                    "No hits in the part searched so far. This is not evidence of absence.",
+                    "В проверенной части совпадений нет. В остальной части они ещё могут быть."
+                )
             } else {
-                "No hits."
+                tr!("No hits.", "Совпадений нет.")
             };
             widgets::empty_state(ui, note, None);
         }
@@ -559,14 +593,14 @@ fn query_field(ui: &mut Ui, query: &mut String, kind: Kind, focus: bool) -> bool
                 .set_char_range(Some(CCursorRange::select_all_str(query)));
             output.state.store(ui.ctx(), output.response.id);
         }
-        ui.add(widgets::action("Search")).clicked()
+        ui.add(widgets::action(tr!("Search", "Поиск"))).clicked()
             || output.response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
     })
     .inner
 }
 
 fn copy(ctx: &egui::Context, value: String) {
-    widgets::flash(ctx, format!("Copied {value}"));
+    widgets::flash(ctx, tr_format!("Copied {value}", "Скопировано {value}"));
     ctx.copy_text(value);
 }
 
@@ -599,7 +633,7 @@ impl Hit {
     fn function_text(&self) -> Option<String> {
         match (&self.function_name, self.function) {
             (Some(name), _) => Some(name.clone()),
-            (None, Some(function)) => Some(format!("in {}", text::addr(function))),
+            (None, Some(function)) => Some(tr_format!("in {}", "в {}", text::addr(function))),
             (None, None) => None,
         }
     }
@@ -617,11 +651,11 @@ enum HitColumn {
 impl HitColumn {
     fn header(self) -> (&'static str, bool) {
         match self {
-            HitColumn::Address => ("Address", false),
-            HitColumn::Bytes => ("Bytes", false),
-            HitColumn::Text => ("Match", false),
-            HitColumn::Function => ("Function", false),
-            HitColumn::Section => ("Section", false),
+            HitColumn::Address => (tr!("Address", "Адрес"), false),
+            HitColumn::Bytes => (tr!("Bytes", "Байты"), false),
+            HitColumn::Text => (tr!("Match", "Совпадение"), false),
+            HitColumn::Function => (tr!("Function", "Функция"), false),
+            HitColumn::Section => (tr!("Section", "Секция"), false),
         }
     }
 }
@@ -743,7 +777,7 @@ fn hit_cell(ui: &mut Ui, hit: &Hit, column: HitColumn, digits: usize, section_sh
                 .section
                 .as_ref()
                 .filter(|_| !section_shown)
-                .map(|section| format!("in {section}"));
+                .map(|section| tr_format!("in {section}", "в {section}"));
             match (hit.address, hit.file_offset) {
                 (Some(address), _) => cell(
                     ui,
@@ -753,7 +787,10 @@ fn hit_cell(ui: &mut Ui, hit: &Hit, column: HitColumn, digits: usize, section_sh
                 (None, Some(offset)) => cell(
                     ui,
                     text::code_meta(text::offset(offset)).color(DARK.observed_bytes),
-                    Some("No address: the bytes are outside every mapped segment"),
+                    Some(tr!(
+                        "No address: the bytes are outside every mapped segment",
+                        "Нет адреса. Байты находятся вне отображённых сегментов"
+                    )),
                 ),
                 (None, None) => return,
             };
@@ -771,23 +808,35 @@ fn hit_cell(ui: &mut Ui, hit: &Hit, column: HitColumn, digits: usize, section_sh
         HitColumn::Function => match (&hit.function_name, hit.function) {
             (Some(name), function) => {
                 let hover = match function {
-                    Some(function) => format!("{name}\nin {}", text::addr(function)),
+                    Some(function) => {
+                        tr_format!("{name}\nin {}", "{name}\nв {}", text::addr(function))
+                    }
                     None => name.clone(),
                 };
                 cell(
                     ui,
                     text::code(name).color(DARK.inferred),
-                    Some(&format!("{hover}\nInferred")),
+                    Some(&tr_format!(
+                        "{hover}\nInferred",
+                        "{hover}\nРезультат анализа"
+                    )),
                 );
             }
             (None, Some(function)) => {
                 // "in" is prose, the address is code: two runs on one
                 // baseline.
                 let job = text::baseline_job(&[
-                    ("in ", fonts::caption(), DARK.text_muted),
+                    (tr!("in ", "в "), fonts::caption(), DARK.text_muted),
                     (&text::addr(function), fonts::code_meta(), DARK.inferred),
                 ]);
-                cell(ui, job, Some("The function that holds it (inferred)"));
+                cell(
+                    ui,
+                    job,
+                    Some(tr!(
+                        "The function that holds it (inferred)",
+                        "Функция с этим адресом по результатам анализа"
+                    )),
+                );
             }
             (None, None) => {}
         },

@@ -131,7 +131,10 @@ impl Summary {
         if !image.is_object() {
             return Err(crate::mcp::tools::reply_message(
                 reply,
-                "The server returned no image description for this binary.",
+                tr!(
+                    "The server returned no image description for this binary.",
+                    "Сервер не вернул описание образа для этого файла."
+                ),
             ));
         }
         let segments = image["segments"]
@@ -239,7 +242,7 @@ impl Binding {
     fn describe(&self) -> String {
         let mut text = format!("{} {}", hex(self.address), self.kind);
         if let Some(section) = &self.section {
-            text.push_str(&format!(" in {section}"));
+            text.push_str(&tr_format!(" in {section}", " в {section}"));
         }
         if !self.tables.is_empty() {
             text.push_str(&format!(" ({})", self.tables.join(", ")));
@@ -286,11 +289,12 @@ impl SymbolRow {
     pub fn provenance(&self) -> String {
         let mut lines = Vec::new();
         if let Some(raw) = &self.raw_name {
-            lines.push(format!("Symbol {raw}"));
+            lines.push(tr_format!("Symbol {raw}", "Символ {raw}"));
         }
         if let Some(scheme) = &self.demangle_scheme {
-            lines.push(format!(
+            lines.push(tr_format!(
                 "Demangled as {}",
+                "Расшифровано как {}",
                 crate::mcp::states::demangle_scheme_label(scheme)
             ));
         }
@@ -298,48 +302,50 @@ impl SymbolRow {
             lines.push(detail.clone());
         }
         if let Some(resolver) = self.resolver {
-            lines.push(format!("Resolver at {}", hex(resolver)));
+            lines.push(tr_format!(
+                "Resolver at {}",
+                "Функция разрешения по адресу {}",
+                hex(resolver)
+            ));
         }
         if !self.bindings.is_empty() {
-            lines.push(format!(
+            lines.push(tr_format!(
                 "Bound into {}:",
-                count(self.bindings_total, "slot")
+                "Связано · {}",
+                text::counted(self.bindings_total, "slot", "slots")
             ));
             lines.extend(self.bindings.iter().map(|b| format!("  {}", b.describe())));
             if self.bindings_total > self.bindings.len() {
-                lines.push(format!(
+                lines.push(tr_format!(
                     "  and {} more",
+                    "  и ещё {}",
                     self.bindings_total - self.bindings.len()
                 ));
             }
         }
         if !self.sources.is_empty() {
-            lines.push("Read from:".into());
+            lines.push(tr!("Read from:", "Источники").into());
             lines.extend(self.sources.iter().map(|source| format!("  {source}")));
         }
         if !self.issues.is_empty() {
-            lines.push(format!("Issues: {}", self.issues.join(", ")));
+            lines.push(tr_format!(
+                "Issues: {}",
+                "Проблемы · {}",
+                self.issues.join(", ")
+            ));
         }
         lines.join("\n")
-    }
-}
-
-fn count(n: usize, noun: &str) -> String {
-    if n == 1 {
-        format!("1 {noun}")
-    } else {
-        format!("{n} {noun}s")
     }
 }
 
 /// Short label for a linkage flag.
 pub fn flag_label(flag: &str) -> &str {
     match flag {
-        "weak_import" => "weak",
-        "weak_definition" => "weak def",
-        "reexport" => "re-export",
-        "stub_and_resolver" => "resolver",
-        "thread_local" => "thread-local",
+        "weak_import" => tr!("weak", "слабый"),
+        "weak_definition" => tr!("weak def", "слабое определение"),
+        "reexport" => tr!("re-export", "реэкспорт"),
+        "stub_and_resolver" => tr!("resolver", "разрешение"),
+        "thread_local" => tr!("thread-local", "локальный для потока"),
         other => other,
     }
 }
@@ -350,26 +356,29 @@ fn source_line(source: &Value) -> String {
         text.push_str(&format!(" #{index}"));
     }
     if let Some(offset) = source["entry_file_offset"].as_u64() {
-        text.push_str(&format!(" at file 0x{offset:x}"));
+        text.push_str(&tr_format!(
+            " at file 0x{offset:x}",
+            " в файле по смещению 0x{offset:x}"
+        ));
     }
     if let Some(library) = source["library"].as_str() {
         text.push_str(&format!(", {library}"));
     }
     if let Some(ordinal) = source["library_ordinal"].as_i64() {
-        text.push_str(&format!(" (ordinal {ordinal})"));
+        text.push_str(&tr_format!(" (ordinal {ordinal})", " (номер {ordinal})"));
     }
     let opcodes = strings(&source["opcode_tables"]);
     if !opcodes.is_empty() {
         text.push_str(&format!(", {}", opcodes.join("/")));
     }
     if let Some(address) = parse_address(&source["address"]) {
-        text.push_str(&format!(", address {}", hex(address)));
+        text.push_str(&tr_format!(", address {}", ", адрес {}", hex(address)));
     }
     if let Some(flags) = source["export_flags"].as_u64() {
-        text.push_str(&format!(", flags 0x{flags:x}"));
+        text.push_str(&tr_format!(", flags 0x{flags:x}", ", флаги 0x{flags:x}"));
     }
     if source["weak"].as_bool() == Some(true) {
-        text.push_str(", weak");
+        text.push_str(tr!(", weak", ", слабый"));
     }
     text::display_label(&text)
 }
@@ -535,7 +544,7 @@ fn parse_symbol(symbol: &Value) -> SymbolRow {
     let reexport = &symbol["reexport"];
     let note = reexport.is_object().then(|| {
         let library = reexport["library"].as_str().map_or_else(
-            || format!("library #{}", reexport["library_ordinal"]),
+            || tr_format!("library #{}", "библиотека №{}", reexport["library_ordinal"]),
             str::to_owned,
         );
         match reexport["imported_name"].as_str().filter(|n| !n.is_empty()) {
@@ -577,19 +586,31 @@ fn parse_symbol(symbol: &Value) -> SymbolRow {
     if flags.iter().any(|flag| flag == "absolute") {
         row.detail = Some(match parse_address(&symbol["absolute_value"]) {
             Some(value) => format!("= 0x{value:x}"),
-            None => "absolute".into(),
+            None => tr!("absolute", "абсолютное значение").into(),
         });
-        row.hint = Some("An absolute export is a value, not an address in this file.".into());
+        row.hint = Some(
+            tr!(
+                "An absolute export is a value, not an address in this file.",
+                "Абсолютный экспорт задаёт значение, адреса в этом файле у него нет."
+            )
+            .into(),
+        );
     } else if row.note.is_some() && own.is_none() {
-        row.detail = Some("re-export".into());
-        row.hint = Some("Re-exported from another library; nothing in this file to open.".into());
+        row.detail = Some(tr!("re-export", "реэкспорт").into());
+        row.hint = Some(
+            tr!(
+                "Re-exported from another library; nothing in this file to open.",
+                "Реэкспорт из другой библиотеки. В этом файле нет соответствующего кода."
+            )
+            .into(),
+        );
     } else if let Some(address) = own {
         row.address = Some(address);
         row.detail = kind;
     } else if let Some(slot) = slot {
         row.address = Some(slot.address);
         row.detail = Some(match &slot.section {
-            Some(section) => format!("{} in {section}", slot.kind),
+            Some(section) => tr_format!("{} in {section}", "{} в {section}", slot.kind),
             None => slot.kind.clone(),
         });
     } else {
@@ -605,12 +626,24 @@ impl SymbolPage {
     /// table fields; every newer field is optional.
     pub fn parse_symbols(reply: &Value) -> Result<Self, String> {
         let symbols = reply["symbols"].as_array().ok_or_else(|| {
-            crate::mcp::tools::reply_message(reply, "The server returned no symbol rows.")
+            crate::mcp::tools::reply_message(
+                reply,
+                tr!(
+                    "The server returned no symbol rows.",
+                    "Сервер не вернул строки таблицы символов."
+                ),
+            )
         })?;
         let rows = symbols.iter().map(parse_symbol).collect();
         let mut notes = Vec::new();
         if reply["address_kind"].as_str() == Some("relocatable_offset") {
-            notes.push("Addresses are section offsets of a relocatable file.".into());
+            notes.push(
+                tr!(
+                    "Addresses are section offsets of a relocatable file.",
+                    "Для перемещаемого файла вместо адресов показаны смещения в секциях."
+                )
+                .into(),
+            );
         }
         let tables: Vec<TableState> = reply["tables"]
             .as_array()
@@ -647,7 +680,13 @@ impl SymbolPage {
     /// show as bytes; without it the row keeps the RVA as text.
     pub fn parse_pe(reply: &Value, exports: bool, image: Option<PeImage>) -> Result<Self, String> {
         let records = reply["records"].as_array().ok_or_else(|| {
-            crate::mcp::tools::reply_message(reply, "The server returned no PE table rows.")
+            crate::mcp::tools::reply_message(
+                reply,
+                tr!(
+                    "The server returned no PE table rows.",
+                    "Сервер не вернул строки таблицы PE."
+                ),
+            )
         })?;
         let rows = records
             .iter()
@@ -667,13 +706,13 @@ impl SymbolPage {
                     if let Some(rva) = rva {
                         let mut source = format!("IAT RVA 0x{rva:x}");
                         if let Some(offset) = record["iat_file_offset"].as_u64() {
-                            source.push_str(&format!(" at file 0x{offset:x}"));
+                            source.push_str(&tr_format!(" at file 0x{offset:x}", " в файле по смещению 0x{offset:x}"));
                         }
                         if let Some(hint) = record["hint"].as_u64() {
-                            source.push_str(&format!(", hint {hint}"));
+                            source.push_str(&tr_format!(", hint {hint}", ", подсказка {hint}"));
                         }
                         if let Some(ordinal) = ordinal {
-                            source.push_str(&format!(", ordinal {ordinal}"));
+                            source.push_str(&tr_format!(", ordinal {ordinal}", ", номер {ordinal}"));
                         }
                         row.sources.push(source);
                     }
@@ -681,21 +720,21 @@ impl SymbolPage {
                         (Some(rva), Some(image)) => {
                             row.address = image.image_base.checked_add(rva);
                             row.bytes = Some(image.pointer_size);
-                            row.detail = Some("IAT slot".into());
+                            row.detail = Some(tr!("IAT slot", "Слот IAT").into());
                         }
                         (Some(rva), None) => {
                             row.detail = Some(format!("IAT RVA 0x{rva:x}"));
                             row.hint = Some(
-                                "This engine gives no image base; a newer zword-mcp makes the IAT slot openable."
+                                tr!("This engine gives no image base; a newer zword-mcp makes the IAT slot openable.", "Движок не сообщает базовый адрес образа. Обновите zword-mcp для открытия слота IAT.")
                                     .into(),
                             );
                         }
                         (None, _) => {}
                     }
                 } else if let Some(forwarder) = record["forwarder"]["text"].as_str() {
-                    row.detail = Some(format!("forwarded to {}", text::display_label(forwarder)));
+                    row.detail = Some(tr_format!("forwarded to {}", "пересылка в {}", text::display_label(forwarder)));
                     row.hint = Some(
-                        "A forwarded export has no code in this file: the loader resolves it in the named DLL."
+                        tr!("A forwarded export has no code in this file: the loader resolves it in the named DLL.", "Код перенаправленного экспорта отсутствует в файле. Загрузчик находит его в указанной DLL.")
                             .into(),
                     );
                 } else {
@@ -706,7 +745,7 @@ impl SymbolPage {
                         Some(address) => row.address = Some(address),
                         None => {
                             row.hint = Some(
-                                "This engine gives only the RVA; a newer zword-mcp gives the address to open."
+                                tr!("This engine gives only the RVA; a newer zword-mcp gives the address to open.", "Движок сообщает только RVA. Для получения адреса обновите zword-mcp.")
                                     .into(),
                             )
                         }
@@ -714,7 +753,7 @@ impl SymbolPage {
                     row.detail = rva;
                 }
                 if let Some(ordinal) = ordinal.filter(|_| exports) {
-                    row.sources.push(format!("export ordinal {ordinal}"));
+                    row.sources.push(tr_format!("export ordinal {ordinal}", "номер экспорта {ordinal}"));
                 }
                 row
             })
@@ -902,7 +941,14 @@ impl Overview {
         binary: Option<(u64, &str)>,
     ) -> Option<Action> {
         let Some((generation, binary_id)) = binary else {
-            widgets::empty_state(ui, "Open a binary to see its overview.", None);
+            widgets::empty_state(
+                ui,
+                tr!(
+                    "Open a binary to see its overview.",
+                    "Откройте файл для просмотра сводки."
+                ),
+                None,
+            );
             return None;
         };
         self.select_binary(generation, binary_id);
@@ -927,16 +973,19 @@ impl Overview {
 
         ui.horizontal(|ui| {
             for (tab, label) in [
-                (Tab::Summary, "Image"),
-                (Tab::Imports, "Imports"),
-                (Tab::Exports, "Exports"),
+                (Tab::Summary, tr!("Image", "Образ")),
+                (Tab::Imports, tr!("Imports", "Импорт")),
+                (Tab::Exports, tr!("Exports", "Экспорт")),
             ] {
                 if widgets::sub_tab(ui, self.tab == tab, label).clicked() {
                     self.tab = tab;
                 }
             }
-            ui.label(text::caption("Observed").color(DARK.observed))
-                .on_hover_text("Read from the file's own tables");
+            ui.label(text::caption(tr!("Observed", "Из файла")).color(DARK.observed))
+                .on_hover_text(tr!(
+                    "Read from the file's own tables",
+                    "Прочитано из таблиц файла"
+                ));
         });
         let summary = match &self.summary {
             None => {
@@ -945,7 +994,10 @@ impl Overview {
             }
             Some(Err(error)) => {
                 error_line(ui, error);
-                if ui.add(widgets::small_action("Retry")).clicked() {
+                if ui
+                    .add(widgets::small_action(tr!("Retry", "Повторить")))
+                    .clicked()
+                {
                     self.summary = None;
                 }
                 return None;
@@ -965,10 +1017,18 @@ impl Overview {
                 if source == SymbolSource::Unsupported {
                     widgets::empty_state(
                         ui,
-                        &format!(
+                        &tr_format!(
                             "No {} reader for {} files. This is not evidence that the file has none.",
-                            if exports { "export" } else { "import" },
-                            summary.format.as_deref().unwrap_or("these"),
+                            "Движок не читает {} в файлах формата {}. Данные могут присутствовать в файле.",
+                            if exports {
+                                tr!("export", "экспорт")
+                            } else {
+                                tr!("import", "импорт")
+                            },
+                            summary
+                                .format
+                                .as_deref()
+                                .unwrap_or(tr!("these", "неизвестного типа")),
                         ),
                         None,
                     );
@@ -1045,12 +1105,15 @@ fn summary_view(ui: &mut Ui, summary: &Summary) -> Option<Action> {
         .spacing([tokens::S5, tokens::S1])
         .min_row_height(tokens::ROW)
         .show(ui, |ui| {
-            ui.label(text::ui("Entry point"));
+            ui.label(text::ui(tr!("Entry point", "Точка входа")));
             match summary.entry {
                 Some(entry) => {
                     if ui
                         .link(text::code(text::addr(entry)))
-                        .on_hover_text("Open the function at the entry point")
+                        .on_hover_text(tr!(
+                            "Open the function at the entry point",
+                            "Открыть функцию в точке входа"
+                        ))
                         .clicked()
                     {
                         action = Some(Action::GoTo {
@@ -1060,14 +1123,17 @@ fn summary_view(ui: &mut Ui, summary: &Summary) -> Option<Action> {
                     }
                 }
                 None => {
-                    ui.label(text::caption("None recorded"));
+                    ui.label(text::caption(tr!("None recorded", "Не указана")));
                 }
             }
             ui.end_row();
             if let Some(base) = summary.image_base {
-                ui.label(text::ui("Image base"));
+                ui.label(text::ui(tr!("Image base", "Базовый адрес")));
                 ui.label(text::code(text::addr(base)).color(DARK.observed))
-                    .on_hover_text("The preferred load address the file declares");
+                    .on_hover_text(tr!(
+                        "The preferred load address the file declares",
+                        "Предпочтительный адрес загрузки из файла"
+                    ));
                 ui.end_row();
             }
         });
@@ -1119,25 +1185,27 @@ fn address_text(address: u64, digits: usize) -> RichText {
     text::code(text::addr_col(address, digits)).color(DARK.observed)
 }
 
-const SEGMENT_HEADERS: [(&str, bool); 5] = [
-    ("Name", false),
-    ("Address", false),
-    ("Size", true),
-    ("Offset", true),
-    ("Access", false),
-];
+fn segment_headers() -> [(&'static str, bool); 5] {
+    [
+        (tr!("Name", "Имя"), false),
+        (tr!("Address", "Адрес"), false),
+        (tr!("Size", "Размер"), true),
+        (tr!("Offset", "Смещение"), true),
+        (tr!("Access", "Доступ"), false),
+    ]
+}
 
 fn segments_view(ui: &mut Ui, summary: &Summary, digits: usize) -> Option<Action> {
     let mut action = None;
     group_heading(
         ui,
-        "Segments",
+        tr!("Segments", "Сегменты"),
         summary.segments.len(),
         summary.segments_total,
     );
     let measure = Measure::new(ui);
     let segments = &summary.segments;
-    let h = SEGMENT_HEADERS;
+    let h = segment_headers();
     let columns = layout_columns_whole(
         ui,
         &[
@@ -1189,8 +1257,9 @@ fn segments_view(ui: &mut Ui, summary: &Summary, digits: usize) -> Option<Action
                 row.col(|ui| match column {
                     0 => {
                         let hover = dropped.then(|| {
-                            format!(
+                            tr_format!(
                                 "{}\naddress {}, size 0x{:x}, file offset {}, {}",
+                                "{}\nадрес {}, размер 0x{:x}, смещение в файле {}, {}",
                                 segment.name,
                                 segment.address.map(hex).unwrap_or_default(),
                                 segment.memory_size,
@@ -1205,8 +1274,10 @@ fn segments_view(ui: &mut Ui, summary: &Summary, digits: usize) -> Option<Action
                             cell(
                                 ui,
                                 address_text(address, digits),
-                                open.is_some()
-                                    .then_some("Show the first bytes of this segment"),
+                                open.is_some().then_some(tr!(
+                                    "Show the first bytes of this segment",
+                                    "Показать первые байты сегмента"
+                                )),
                             );
                         }
                     }
@@ -1214,8 +1285,9 @@ fn segments_view(ui: &mut Ui, summary: &Summary, digits: usize) -> Option<Action
                         right_cell(
                             ui,
                             text::code(size_text(segment.memory_size)),
-                            Some(&format!(
+                            Some(&tr_format!(
                                 "{} bytes in memory, {} in the file",
+                                "В памяти — {} Б, в файле — {} Б",
                                 text::grouped(segment.memory_size),
                                 text::grouped(segment.file_size)
                             )),
@@ -1241,13 +1313,15 @@ fn segments_view(ui: &mut Ui, summary: &Summary, digits: usize) -> Option<Action
     action
 }
 
-const SECTION_HEADERS: [(&str, bool); 5] = [
-    ("Section", false),
-    ("Address", false),
-    ("Size", true),
-    ("Offset", true),
-    ("Type", false),
-];
+fn section_headers() -> [(&'static str, bool); 5] {
+    [
+        (tr!("Section", "Секция"), false),
+        (tr!("Address", "Адрес"), false),
+        (tr!("Size", "Размер"), true),
+        (tr!("Offset", "Смещение"), true),
+        (tr!("Type", "Тип"), false),
+    ]
+}
 
 fn section_name(section: &Section) -> String {
     format!("{},{}", section.segment, section.name)
@@ -1311,24 +1385,24 @@ pub fn fit_sections(
 /// file has it is on hover.
 pub fn section_kind_label(kind: &str) -> &str {
     match kind {
-        "cstring_literals" => "C strings",
-        "symbol_stubs" => "stubs",
-        "non_lazy_symbol_pointers" => "non-lazy ptrs",
-        "lazy_symbol_pointers" => "lazy ptrs",
-        "lazy_dylib_symbol_pointers" => "lazy dylib ptrs",
-        "literal_pointers" => "literal ptrs",
-        "mod_init_func_pointers" => "init funcs",
-        "mod_term_func_pointers" => "term funcs",
-        "init_func_offsets" => "init offsets",
-        "4byte_literals" => "4-byte literals",
-        "8byte_literals" => "8-byte literals",
-        "16byte_literals" => "16-byte literals",
-        "gb_zerofill" => "GB zerofill",
-        "thread_local_regular" => "TLS data",
-        "thread_local_zerofill" => "TLS zerofill",
-        "thread_local_variables" => "TLS vars",
-        "thread_local_variable_pointers" => "TLS var ptrs",
-        "thread_local_init_function_pointers" => "TLS init funcs",
+        "cstring_literals" => tr!("C strings", "Строки C"),
+        "symbol_stubs" => tr!("stubs", "заглушки"),
+        "non_lazy_symbol_pointers" => tr!("non-lazy ptrs", "обычные указатели"),
+        "lazy_symbol_pointers" => tr!("lazy ptrs", "ленивые указатели"),
+        "lazy_dylib_symbol_pointers" => tr!("lazy dylib ptrs", "ленивые указатели dylib"),
+        "literal_pointers" => tr!("literal ptrs", "указатели на литералы"),
+        "mod_init_func_pointers" => tr!("init funcs", "функции инициализации"),
+        "mod_term_func_pointers" => tr!("term funcs", "функции завершения"),
+        "init_func_offsets" => tr!("init offsets", "смещения инициализации"),
+        "4byte_literals" => tr!("4-byte literals", "литералы по 4 байта"),
+        "8byte_literals" => tr!("8-byte literals", "литералы по 8 байт"),
+        "16byte_literals" => tr!("16-byte literals", "литералы по 16 байт"),
+        "gb_zerofill" => tr!("GB zerofill", "нули GB"),
+        "thread_local_regular" => tr!("TLS data", "данные TLS"),
+        "thread_local_zerofill" => tr!("TLS zerofill", "нули TLS"),
+        "thread_local_variables" => tr!("TLS vars", "переменные TLS"),
+        "thread_local_variable_pointers" => tr!("TLS var ptrs", "указатели TLS"),
+        "thread_local_init_function_pointers" => tr!("TLS init funcs", "инициализация TLS"),
         other => other,
     }
 }
@@ -1337,13 +1411,13 @@ fn sections_view(ui: &mut Ui, summary: &Summary, digits: usize) -> Option<Action
     let mut action = None;
     group_heading(
         ui,
-        "Sections",
+        tr!("Sections", "Секции"),
         summary.sections.len(),
         summary.sections_total,
     );
     let measure = Measure::new(ui);
     let sections = &summary.sections;
-    let h = SECTION_HEADERS;
+    let h = section_headers();
     let names: Vec<String> = sections.iter().map(section_name).collect();
     // The type is a word from the file ("regular", "cstring_literals"):
     // it is shown whole or, in a very narrow pane, left out (it is on the
@@ -1414,8 +1488,9 @@ fn sections_view(ui: &mut Ui, summary: &Summary, digits: usize) -> Option<Action
                 row.col(|ui| match column {
                     0 => {
                         let hover = dropped.then(|| {
-                            format!(
+                            tr_format!(
                                 "{}\naddress {}, size 0x{:x}, file offset {}, {}",
+                                "{}\nадрес {}, размер 0x{:x}, смещение в файле {}, {}",
                                 names[index],
                                 section.address.map(hex).unwrap_or_default(),
                                 section.size,
@@ -1431,9 +1506,15 @@ fn sections_view(ui: &mut Ui, summary: &Summary, digits: usize) -> Option<Action
                     1 => {
                         if let Some(address) = section.address {
                             let hover = open.is_some().then_some(if section.instructions {
-                                "Open the code at the start of this section"
+                                tr!(
+                                    "Open the code at the start of this section",
+                                    "Открыть код в начале секции"
+                                )
                             } else {
-                                "Show the first bytes of this section"
+                                tr!(
+                                    "Show the first bytes of this section",
+                                    "Показать первые байты секции"
+                                )
                             });
                             cell(ui, address_text(address, digits), hover);
                         }
@@ -1442,7 +1523,7 @@ fn sections_view(ui: &mut Ui, summary: &Summary, digits: usize) -> Option<Action
                         right_cell(
                             ui,
                             text::code(size_text(section.size)),
-                            Some(&format!("{} bytes", text::grouped(section.size))),
+                            Some(&tr_format!("{} bytes", "{} Б", text::grouped(section.size))),
                         );
                     }
                     3 => {
@@ -1455,10 +1536,11 @@ fn sections_view(ui: &mut Ui, summary: &Summary, digits: usize) -> Option<Action
                     _ => {
                         let kind = section.kind.as_deref().unwrap_or("");
                         let hover = section.flags.map(|flags| {
-                            format!(
+                            tr_format!(
                                 "{kind}\nflags 0x{flags:08x}{}",
+                                "{kind}\nфлаги 0x{flags:08x}{}",
                                 if section.instructions {
-                                    ", holds instructions"
+                                    tr!(", holds instructions", ", содержит инструкции")
                                 } else {
                                     ""
                                 }
@@ -1500,15 +1582,15 @@ fn symbol_view(
         let edit = ui.add(
             egui::TextEdit::singleline(&mut list.query)
                 .hint_text(if source == SymbolSource::Pe {
-                    "Filter loaded rows"
+                    tr!("Filter loaded rows", "Фильтр по загруженным строкам")
                 } else {
-                    "Filter by name"
+                    tr!("Filter by name", "Фильтр по имени")
                 })
                 .font(egui::TextStyle::Monospace)
                 .desired_width((ui.available_width() - 70.0).max(90.0)),
         );
         if source == SymbolSource::SymbolTable
-            && (ui.add(widgets::action("Search")).clicked()
+            && (ui.add(widgets::action(tr!("Search", "Поиск"))).clicked()
                 || edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
         {
             search = true;
@@ -1534,7 +1616,11 @@ fn symbol_view(
             })
         })
         .collect();
-    let what = if exports { "exports" } else { "imports" };
+    let what = if exports {
+        tr!("exports", "экспорт")
+    } else {
+        tr!("imports", "импорт")
+    };
     let mut retry = None;
     ui.horizontal_wrapped(|ui| {
         if let Some(status) = &list.status {
@@ -1544,7 +1630,7 @@ fn symbol_view(
                 reasons.extend(
                     list.not_read
                         .iter()
-                        .map(|source| format!("Not read: {source}")),
+                        .map(|source| tr_format!("Not read: {source}", "Не прочитано · {source}")),
                 );
                 status_badge(ui, status, &reasons.join("\n"));
             }
@@ -1555,13 +1641,17 @@ fn symbol_view(
             };
             let mut count = text::counted(rows.len(), one, many);
             if list.next.is_some() {
-                count.push_str(", more to load");
+                count.push_str(tr!(", more to load", ", загружены не все"));
             }
             ui.label(text::caption(count));
         }
         if list.remote.pending() {
             ui.spinner();
-        } else if list.error.is_some() && ui.add(widgets::small_action("Retry")).clicked() {
+        } else if list.error.is_some()
+            && ui
+                .add(widgets::small_action(tr!("Retry", "Повторить")))
+                .clicked()
+        {
             retry = Some(list.rows.len().min(list.next.unwrap_or(0)));
         }
     });
@@ -1574,15 +1664,18 @@ fn symbol_view(
     if !list.tables.is_empty() || !list.not_read.is_empty() {
         ui.horizontal_wrapped(|ui| {
             if !list.tables.is_empty() {
-                ui.label(text::caption("Tables"));
+                ui.label(text::caption(tr!("Tables", "Таблицы")));
             }
             for table in &list.tables {
                 let mut hover = format!("{}: {}", table.table, table.state);
                 if let Some(entries) = table.entries {
-                    hover.push_str(&format!(", {entries} entries"));
+                    hover.push_str(&tr_format!(", {entries} entries", ", записей — {entries}"));
                 }
                 if let Some(offset) = table.file_offset {
-                    hover.push_str(&format!(", file offset 0x{offset:x}"));
+                    hover.push_str(&tr_format!(
+                        ", file offset 0x{offset:x}",
+                        ", смещение в файле 0x{offset:x}"
+                    ));
                 }
                 ui.label(text::caption(table.label()).color(table.color()))
                     .on_hover_text(hover);
@@ -1601,9 +1694,12 @@ fn symbol_view(
     }
     if rows.is_empty() && list.status.as_ref().is_some_and(Status::has_answer) {
         let message = if list.status == Some(Status::Complete) {
-            format!("No {what} returned.")
+            tr_format!("No {what} returned.", "Движок не вернул {what}.")
         } else {
-            format!("No {what} returned. The page is partial, so this is not evidence of none.")
+            tr_format!(
+                "No {what} returned. The page is partial, so this is not evidence of none.",
+                "Движок не вернул {what}. Страница неполная, возможны пропуски."
+            )
         };
         widgets::empty_state(ui, &message, None);
     }
@@ -1628,21 +1724,30 @@ fn symbol_view(
 /// The collapsed "not read" line: `3 tables not read`.
 pub fn not_read_label(count: usize) -> String {
     if count == 1 {
-        "1 table not read".into()
+        tr!("1 table not read", "Не прочитана 1 таблица").into()
     } else {
-        format!("{count} tables not read")
+        tr_format!("{count} tables not read", "Непрочитанных таблиц — {count}")
     }
 }
 
 /// The hover text that lists what the collapsed line stands for.
 pub fn not_read_hover(applies: &[String], elsewhere: &[String]) -> String {
     let mut lines = vec![
-        "This engine does not read these name sources, so names from them are missing here:"
-            .to_owned(),
+        tr!(
+            "This engine does not read these name sources, so names from them are missing here:",
+            "Движок не читает эти источники, поэтому соответствующие имена не показаны"
+        )
+        .to_owned(),
     ];
     lines.extend(applies.iter().map(|source| format!("  {source}")));
     if !elsewhere.is_empty() {
-        lines.push("Also not read, but this image does not use them:".into());
+        lines.push(
+            tr!(
+                "Also not read, but this image does not use them:",
+                "Другие непрочитанные источники, которые не использует этот образ"
+            )
+            .into(),
+        );
         lines.extend(elsewhere.iter().map(|source| format!("  {source}")));
     }
     lines.join("\n")
@@ -1672,7 +1777,7 @@ impl SymbolRow {
             .map(|flag| flag_label(flag).to_owned())
             .collect();
         if let Some(resolver) = self.resolver {
-            marks.push(format!("resolver {}", hex(resolver)));
+            marks.push(tr_format!("resolver {}", "разрешение {}", hex(resolver)));
         }
         if self.bindings_total > 1 {
             marks.push(format!("+{}", self.bindings_total - 1));
@@ -1694,7 +1799,13 @@ impl SymbolRow {
     }
 }
 
-const SYMBOL_HEADERS: [(&str, bool); 3] = [("Address", false), ("Name", false), ("Library", false)];
+fn symbol_headers() -> [(&'static str, bool); 3] {
+    [
+        (tr!("Address", "Адрес"), false),
+        (tr!("Name", "Имя"), false),
+        (tr!("Library", "Библиотека"), false),
+    ]
+}
 
 fn symbol_table(
     ui: &mut Ui,
@@ -1708,7 +1819,7 @@ fn symbol_table(
     let all = &list.rows;
     let address_width = measure
         .mono(digits)
-        .max(measure.caption(ui, SYMBOL_HEADERS[0].0));
+        .max(measure.caption(ui, symbol_headers()[0].0));
     // Rows without an address show what they are instead (RVA, re-export,
     // ...), elided to about an address's width.
     let detail_width = measure
@@ -1749,7 +1860,7 @@ fn symbol_table(
     let last = dense_table(
         ui,
         ("overview_symbols", exports),
-        &SYMBOL_HEADERS,
+        &symbol_headers(),
         &columns,
         rows.len(),
         true,
@@ -1805,17 +1916,20 @@ fn address_column(ui: &mut Ui, row: &SymbolRow, exports: bool, digits: usize) {
     match row.address {
         Some(address) => {
             let hover = match (row.bytes, &row.detail, exports) {
-                (Some(length), detail, _) => format!(
+                (Some(length), detail, _) => tr_format!(
                     "Show the {} bytes of the {}{}",
+                    "Показать {} Б · {}{}",
                     length,
-                    detail.as_deref().unwrap_or("slot"),
+                    detail.as_deref().unwrap_or(tr!("slot", "слот")),
                     row.sources
                         .first()
                         .map(|source| format!("\n{source}"))
                         .unwrap_or_default()
                 ),
-                (None, Some(detail), false) => format!("Open the {detail}"),
-                _ => "Open this address".to_owned(),
+                (None, Some(detail), false) => {
+                    tr_format!("Open the {detail}", "Открыть · {detail}")
+                }
+                _ => tr!("Open this address", "Открыть адрес").to_owned(),
             };
             cell(ui, address_text(address, digits), Some(&hover));
         }
@@ -1875,12 +1989,19 @@ fn name_column(
     }
     if let Some(resolver) = row.resolver {
         let job = text::baseline_job(&[
-            ("resolver ", fonts::caption(), DARK.text_muted),
+            (
+                tr!("resolver ", "разрешение "),
+                fonts::caption(),
+                DARK.text_muted,
+            ),
             (&hex(resolver), fonts::code_meta(), DARK.observed),
         ]);
         if ui
             .add(egui::Label::new(job).sense(egui::Sense::click()))
-            .on_hover_text("Open the resolver function")
+            .on_hover_text(tr!(
+                "Open the resolver function",
+                "Открыть функцию разрешения символа"
+            ))
             .on_hover_cursor(egui::CursorIcon::PointingHand)
             .clicked()
         {

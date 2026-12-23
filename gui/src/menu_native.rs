@@ -70,7 +70,7 @@ pub fn describe_main_menu() -> String {
                     .filter(|c| (0xF704..=0xF726).contains(c));
                 let key = match (key.as_str(), function) {
                     (_, Some(c)) => format!("F{}", c - 0xF704 + 1),
-                    ("\t", None) => "Tab".to_owned(),
+                    ("\t", None) => tr!("Tab", "Вкладка").to_owned(),
                     (other, None) => other.to_uppercase(),
                 };
                 line.push_str(&format!("\t{combo}{key}"));
@@ -173,9 +173,9 @@ impl NativeMenu {
             let submenu = Submenu::new(&menu.title, true);
             self.append(&submenu, &menu.entries);
             let _ = bar.append(&submenu);
-            if menu.title == "Window" {
+            if menu.title == tr!("Window", "Окно") {
                 submenu.set_as_windows_menu_for_nsapp();
-            } else if menu.title == "Help" {
+            } else if menu.title == tr!("Help", "Справка") {
                 submenu.set_as_help_menu_for_nsapp();
             }
         }
@@ -192,13 +192,28 @@ impl NativeMenu {
                 }
                 Entry::System(item) => {
                     let native = match item {
-                        SystemItem::Services => PredefinedMenuItem::services(None),
-                        SystemItem::Hide => PredefinedMenuItem::hide(Some("Hide Zword")),
-                        SystemItem::HideOthers => PredefinedMenuItem::hide_others(None),
-                        SystemItem::ShowAll => PredefinedMenuItem::show_all(None),
-                        SystemItem::Minimize => PredefinedMenuItem::minimize(None),
-                        SystemItem::Zoom => PredefinedMenuItem::maximize(Some("Zoom")),
-                        SystemItem::BringAllToFront => PredefinedMenuItem::bring_all_to_front(None),
+                        SystemItem::Services => {
+                            PredefinedMenuItem::services(tr!(None, Some("Службы")))
+                        }
+                        SystemItem::Hide => {
+                            PredefinedMenuItem::hide(Some(tr!("Hide Zword", "Скрыть Zword")))
+                        }
+                        SystemItem::HideOthers => {
+                            PredefinedMenuItem::hide_others(tr!(None, Some("Скрыть остальные")))
+                        }
+                        SystemItem::ShowAll => {
+                            PredefinedMenuItem::show_all(tr!(None, Some("Показать все")))
+                        }
+                        SystemItem::Minimize => {
+                            PredefinedMenuItem::minimize(tr!(None, Some("Свернуть")))
+                        }
+                        SystemItem::Zoom => {
+                            PredefinedMenuItem::maximize(Some(tr!("Zoom", "Масштаб")))
+                        }
+                        SystemItem::BringAllToFront => PredefinedMenuItem::bring_all_to_front(tr!(
+                            None,
+                            Some("Все окна на передний план")
+                        )),
                     };
                     let _ = parent.append(&native);
                 }

@@ -955,8 +955,9 @@ impl AppState {
                 if !self.is_open(generation) {
                     return;
                 }
-                self.activity.log(format!(
+                self.activity.log(tr_format!(
                     "{} {} ready (protocol {}), import root {}",
+                    "{} {} готов (протокол {}), папка импорта {}",
                     info.name,
                     info.version,
                     info.protocol_version,
@@ -1065,8 +1066,9 @@ impl AppState {
                     binary.drop_kept();
                     binary.loading = false;
                     binary.load_time = Some(elapsed);
-                    self.activity.log(format!(
+                    self.activity.log(tr_format!(
                         "listed {} functions of {} in {:.2} s",
+                        "получено {} функций из {} за {:.2} с",
                         binary.functions.len(),
                         binary.path.display(),
                         elapsed.as_secs_f64()
@@ -1151,8 +1153,9 @@ impl AppState {
                             dec.refresh_names(*fresh);
                         }
                     }
-                    Err(message) => self.activity.log(format!(
-                        "The renamed pseudocode could not be read again ({message})"
+                    Err(message) => self.activity.log(tr_format!(
+                        "The renamed pseudocode could not be read again ({message})",
+                        "Не удалось перечитать псевдокод после переименования ({message})"
                     )),
                 }
             }
@@ -1208,14 +1211,16 @@ impl AppState {
                         view.pseudocode_loading = false;
                         view.decompilation = Some(*result);
                         view.refine = RefineState::Refined { attempts };
-                        format!(
+                        tr_format!(
                             "The refined answer for 0x{address:x} arrived after {}",
+                            "Уточнённый ответ для 0x{address:x} получен через {}",
                             crate::theme::text::counted(attempts as usize, "repeat", "repeats")
                         )
                     }
                     RefineUpdate::Ended { attempts, reason } => {
-                        let line = format!(
+                        let line = tr_format!(
                             "0x{address:x} stays a first-pass answer after {}: {reason}",
+                            "Для 0x{address:x} через {} остался предварительный результат ({reason})",
                             crate::theme::text::counted(attempts as usize, "repeat", "repeats")
                         );
                         view.refine = RefineState::Ended { attempts, reason };
@@ -1249,8 +1254,10 @@ impl AppState {
                     return;
                 };
                 let answer = result.unwrap_or_else(|message| {
-                    self.activity
-                        .log(format!("find_function for the filter failed ({message})"));
+                    self.activity.log(tr_format!(
+                        "find_function for the filter failed ({message})",
+                        "Ошибка find_function при фильтрации ({message})"
+                    ));
                     NameAnswer::default()
                 });
                 if binary.name_answers.len() >= NAME_ANSWERS {
@@ -1379,9 +1386,9 @@ impl NameSource {
     /// The "By" column: who renamed the function (empty when nobody did).
     pub fn by_label(self) -> &'static str {
         match self {
-            NameSource::User => "User",
-            NameSource::Agent => "Agent",
-            NameSource::Store => "Store",
+            NameSource::User => tr!("User", "Вы"),
+            NameSource::Agent => tr!("Agent", "Агент"),
+            NameSource::Store => tr!("Store", "База"),
             _ => "",
         }
     }
@@ -1389,13 +1396,25 @@ impl NameSource {
     /// One sentence for tooltips.
     pub fn describe(self) -> &'static str {
         match self {
-            NameSource::User => "Renamed by you",
-            NameSource::Agent => "Renamed by an agent",
-            NameSource::Store => "Renamed in the shared store",
-            NameSource::File => "Name read from the file's symbol tables",
-            NameSource::Import => "Name of the import this thunk jumps through",
-            NameSource::Engine => "Name inferred by the engine",
-            NameSource::Auto => "No table names this function",
+            NameSource::User => tr!("Renamed by you", "Вы переименовали функцию"),
+            NameSource::Agent => tr!("Renamed by an agent", "Агент переименовал функцию"),
+            NameSource::Store => tr!(
+                "Renamed in the shared store",
+                "Имя изменено в общем хранилище"
+            ),
+            NameSource::File => tr!(
+                "Name read from the file's symbol tables",
+                "Имя из таблицы символов файла"
+            ),
+            NameSource::Import => tr!(
+                "Name of the import this thunk jumps through",
+                "Имя импортируемой функции, к которой ведёт переход"
+            ),
+            NameSource::Engine => tr!("Name inferred by the engine", "Имя определено движком"),
+            NameSource::Auto => tr!(
+                "No table names this function",
+                "В таблицах нет имени этой функции"
+            ),
         }
     }
 }
@@ -1607,22 +1626,37 @@ impl FilterMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            FilterMode::Substring => "Substring",
-            FilterMode::Regex => "Regex",
-            FilterMode::Named => "Named",
-            FilterMode::Renamed => "Renamed",
-            FilterMode::Partial => "Partial",
+            FilterMode::Substring => tr!("Substring", "Подстрока"),
+            FilterMode::Regex => tr!("Regex", "Рег. выражение"),
+            FilterMode::Named => tr!("Named", "С именем"),
+            FilterMode::Renamed => tr!("Renamed", "Переименованные"),
+            FilterMode::Partial => tr!("Partial", "Частичные"),
         }
     }
 
     pub fn describe(self) -> &'static str {
         match self {
-            FilterMode::Substring => "Names and addresses containing every word",
-            FilterMode::Regex => "Names or addresses matching a regex (case-insensitive)",
-            FilterMode::Named => "Functions with a name, not sub_",
-            FilterMode::Renamed => "Functions renamed by you or an agent",
+            FilterMode::Substring => tr!(
+                "Names and addresses containing every word",
+                "Имена и адреса, содержащие все слова"
+            ),
+            FilterMode::Regex => tr!(
+                "Names or addresses matching a regex (case-insensitive)",
+                "Имена или адреса по регулярному выражению без учёта регистра"
+            ),
+            FilterMode::Named => tr!(
+                "Functions with a name, not sub_",
+                "Функции с именем без префикса sub_"
+            ),
+            FilterMode::Renamed => tr!(
+                "Functions renamed by you or an agent",
+                "Функции, переименованные вами или агентом"
+            ),
             FilterMode::Partial => {
-                "Functions with partial pseudocode or a partial stored sweep result"
+                tr!(
+                    "Functions with partial pseudocode or a partial stored sweep result",
+                    "Функции с неполным псевдокодом или частичным сохранённым результатом анализа"
+                )
             }
         }
     }
@@ -1651,12 +1685,12 @@ impl ListColumn {
 
     pub fn label(self) -> &'static str {
         match self {
-            ListColumn::Address => "Address",
-            ListColumn::Name => "Name",
-            ListColumn::Size => "Size",
-            ListColumn::Status => "Status",
-            ListColumn::By => "By",
-            ListColumn::Flags => "Flags",
+            ListColumn::Address => tr!("Address", "Адрес"),
+            ListColumn::Name => tr!("Name", "Имя"),
+            ListColumn::Size => tr!("Size", "Размер"),
+            ListColumn::Status => tr!("Status", "Статус"),
+            ListColumn::By => tr!("By", "Автор"),
+            ListColumn::Flags => tr!("Flags", "Флаги"),
         }
     }
 
@@ -1736,7 +1770,10 @@ fn matching(binary: &BinaryState, filter: &str, mode: FilterMode) -> Result<Vec<
             .map_err(|error| {
                 let reason = error.to_string();
                 let reason = reason.lines().last().unwrap_or_default().trim().to_string();
-                format!("Invalid regex: {reason}")
+                tr_format!(
+                    "Invalid regex: {reason}",
+                    "Ошибка в регулярном выражении ({reason})"
+                )
             })?;
         return Ok((0..binary.functions.len())
             .filter(|&index| {

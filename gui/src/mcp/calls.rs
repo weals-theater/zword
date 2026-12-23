@@ -30,8 +30,8 @@ impl CallDirection {
 
     pub fn label(self) -> &'static str {
         match self {
-            CallDirection::Outgoing => "Outgoing",
-            CallDirection::Incoming => "Incoming",
+            CallDirection::Outgoing => tr!("Outgoing", "Исходящие"),
+            CallDirection::Incoming => tr!("Incoming", "Входящие"),
         }
     }
 

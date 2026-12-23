@@ -458,12 +458,24 @@ impl Tab {
             Command::CopyAddress => {
                 if let Some(address) = self.current_address() {
                     let address = format!("{address:#x}");
-                    select::copy_text(ctx, address.clone(), format!("Copied {address}"));
+                    select::copy_text(
+                        ctx,
+                        address.clone(),
+                        tr_format!("Copied {address}", "Скопировано {address}"),
+                    );
                 }
             }
             Command::AskAgent => {
                 if let Some(prompt) = self.ask_agent_prompt() {
-                    select::copy_text(ctx, prompt, "Copied a prompt to paste into an agent".into());
+                    select::copy_text(
+                        ctx,
+                        prompt,
+                        tr!(
+                            "Copied a prompt to paste into an agent",
+                            "Запрос скопирован. Вставьте его в чат с агентом"
+                        )
+                        .into(),
+                    );
                 }
             }
             Command::Annotate => self.open_annotation_editor(),
@@ -521,7 +533,10 @@ impl Tab {
                 if let Some(target) = self.cursor_line() {
                     self.item_action(ctx, ItemAction::CopyLine, target);
                 } else {
-                    crate::theme::widgets::flash(ctx, "Select a line to copy");
+                    crate::theme::widgets::flash(
+                        ctx,
+                        tr!("Select a line to copy", "Выберите строку для копирования"),
+                    );
                 }
             }
             Command::CopyFunction => self.copy_function(ctx),
@@ -718,7 +733,13 @@ impl Tab {
             return;
         }
         let Some(target) = self.cursor_item() else {
-            crate::theme::widgets::flash(ctx, "Select a function or instruction first");
+            crate::theme::widgets::flash(
+                ctx,
+                tr!(
+                    "Select a function or instruction first",
+                    "Сначала выберите функцию или инструкцию"
+                ),
+            );
             return;
         };
         match action {
@@ -739,7 +760,10 @@ impl Tab {
                 } => self.item_action(ctx, ItemAction::Follow, target),
                 _ => match self.cursor_branch() {
                     Some(address) => self.follow_address(address),
-                    None => widgets::flash(ctx, "Nothing to follow here"),
+                    None => widgets::flash(
+                        ctx,
+                        tr!("Nothing to follow here", "Здесь нет цели перехода"),
+                    ),
                 },
             },
             other => self.item_action(ctx, other, target),
@@ -754,7 +778,10 @@ impl Tab {
         }
         match self.function_copy() {
             Some(copied) => select::copy_text(ctx, copied.text, copied.notice),
-            None => widgets::flash(ctx, "No code to copy yet"),
+            None => widgets::flash(
+                ctx,
+                tr!("No code to copy yet", "Пока нет кода для копирования"),
+            ),
         }
     }
 
@@ -787,10 +814,16 @@ impl Tab {
             .then(|| self.session_focus()?.lines)
             .flatten()
             .map_or_else(String::new, |lines| {
-                format!(", pseudocode lines {}–{}", lines.start + 1, lines.end)
+                tr_format!(
+                    ", pseudocode lines {}–{}",
+                    ", строки псевдокода {}–{}",
+                    lines.start + 1,
+                    lines.end
+                )
             });
-        Some(format!(
-            "In Zword session {session}, explain binary {binary} at {address:#x}{lines}."
+        Some(tr_format!(
+            "In Zword session {session}, explain binary {binary} at {address:#x}{lines}.",
+            "В сеансе Zword {session} объясни код файла {binary} по адресу {address:#x}{lines}."
         ))
     }
 }

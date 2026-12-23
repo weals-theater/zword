@@ -49,8 +49,8 @@ pub fn show_with(ui: &mut Ui, document: &SemanticDocument, selected: Option<u64>
         if document.lines.is_empty() {
             return false;
         }
-        ui.add(widgets::small_action(RAW_LABEL).selected(raw))
-            .on_hover_text("Show the saved JSON")
+        ui.add(widgets::small_action(tr!(RAW_LABEL, "Исходный JSON")).selected(raw))
+            .on_hover_text(tr!("Show the saved JSON", "Показать сохранённый JSON"))
             .clicked()
     });
     // Provenance and status under the header, so a narrow pane never
@@ -59,9 +59,11 @@ pub fn show_with(ui: &mut Ui, document: &SemanticDocument, selected: Option<u64>
     if !saved.is_empty() || document.status != Status::Missing {
         ui.horizontal_wrapped(|ui| {
             if let Some(pin) = &document.pin {
-                ui.label(text::caption(saved)).on_hover_text(format!(
+                ui.label(text::caption(saved)).on_hover_text(tr_format!(
                     "Artifact {}\nDocument SHA-256 {}",
-                    pin.artifact_id, pin.digest,
+                    "Объект {}\nSHA-256 документа {}",
+                    pin.artifact_id,
+                    pin.digest,
                 ));
             }
             if document.status != Status::Missing {
@@ -94,17 +96,24 @@ pub fn show_with(ui: &mut Ui, document: &SemanticDocument, selected: Option<u64>
         ui.label(text::caption(note));
     }
     if document.display_truncated {
-        ui.label(warn_caption("Showing a bounded preview of the saved JSON."));
+        ui.label(warn_caption(tr!(
+            "Showing a bounded preview of the saved JSON.",
+            "Показана часть сохранённого JSON."
+        )));
     } else if listing.is_none() && !document.lines.is_empty() && !raw {
-        ui.label(text::caption(
+        ui.label(text::caption(tr!(
             "No listing for this document; showing its JSON.",
-        ));
+            "Листинг отсутствует. Показан JSON документа."
+        )));
     }
 
     match content {
         Content::Empty => {
             if document.message.is_none() {
-                ui.label(text::caption("The document has no lines to display."));
+                ui.label(text::caption(tr!(
+                    "The document has no lines to display.",
+                    "В документе нет строк для отображения."
+                )));
             }
             None
         }
@@ -187,8 +196,9 @@ fn status_caption(message: &str, status: &Status) -> egui::RichText {
 /// (provenance, not a warning).
 fn saved_meta(document: &SemanticDocument) -> String {
     match &document.pin {
-        Some(pin) => format!(
+        Some(pin) => tr_format!(
             "Saved document · schema {} · {}",
+            "Сохранённый документ · схема {} · {}",
             pin.schema_version,
             text::counted(pin.byte_count, "byte", "bytes")
         ),
@@ -1007,18 +1017,19 @@ fn ir_listing(document: &Value, blocks: &[Value]) -> Listing {
             }
         }
     }
-    let mut meta = format!(
+    let mut meta = tr_format!(
         "{} in {}",
+        "{} · {}",
         text::counted(instructions, "instruction", "instructions"),
         text::counted(blocks.len(), "block", "blocks"),
     );
     let partial = document["partial_count"].as_u64().unwrap_or(0);
     let opaque = document["opaque_count"].as_u64().unwrap_or(0);
     if partial > 0 {
-        let _ = write!(meta, " · {partial} partial");
+        meta.push_str(&tr_format!(" · {partial} partial", " · частично {partial}"));
     }
     if opaque > 0 {
-        let _ = write!(meta, " · {opaque} opaque");
+        meta.push_str(&tr_format!(" · {opaque} opaque", " · без разбора {opaque}"));
     }
     Listing {
         rows,
@@ -1165,7 +1176,11 @@ fn ssa_listing(document: &Value, blocks: &[Value]) -> Listing {
         rows,
         meta,
         note: Some(
-            "Statements name the IR effect they bind; open IR for the operations.".to_owned(),
+            tr!(
+                "Statements name the IR effect they bind; open IR for the operations.",
+                "Операторы привязаны к эффектам IR. Для просмотра операций откройте IR."
+            )
+            .to_owned(),
         ),
         addr_width: 0,
     }
@@ -1233,7 +1248,7 @@ fn provenance_listing(document: &Value, instructions: &[Value]) -> Listing {
     let mut rows = Vec::new();
     let summary = &document["summary"];
     if summary.is_object() {
-        section(&mut rows, "Summary");
+        section(&mut rows, tr!("Summary", "Сводка"));
         let mut line = Line::default();
         if let Some(convention) = summary["convention"].as_str() {
             line.keyword(convention).plain(" ");
@@ -1265,7 +1280,7 @@ fn provenance_listing(document: &Value, instructions: &[Value]) -> Listing {
         .as_array()
         .map(Vec::as_slice)
         .unwrap_or_default();
-    section(&mut rows, "Instructions");
+    section(&mut rows, tr!("Instructions", "Инструкции"));
     let mut lowered = 0usize;
     // Calls line up after the longest fate this document uses.
     let pad = instructions
@@ -1311,7 +1326,7 @@ fn provenance_listing(document: &Value, instructions: &[Value]) -> Listing {
         .map(Vec::as_slice)
         .unwrap_or_default();
     if !assumptions.is_empty() {
-        section(&mut rows, "Assumptions");
+        section(&mut rows, tr!("Assumptions", "Допущения"));
         for assumption in assumptions {
             let mut line = Line::default();
             if let Some(id) = assumption["id"].as_u64() {
@@ -1334,7 +1349,7 @@ fn provenance_listing(document: &Value, instructions: &[Value]) -> Listing {
         .map(Vec::as_slice)
         .unwrap_or_default();
     if !issues.is_empty() {
-        section(&mut rows, "Issues");
+        section(&mut rows, tr!("Issues", "Проблемы"));
         for issue in issues {
             let mut line = Line::default();
             line.push(&format!("{} ", text::WARN_GLYPH), Tone::Warn);
@@ -1344,7 +1359,7 @@ fn provenance_listing(document: &Value, instructions: &[Value]) -> Listing {
     }
     let counts = &document["counts"];
     let count = |key: &str| counts[key].as_u64().unwrap_or(0) as usize;
-    section(&mut rows, "Counts");
+    section(&mut rows, tr!("Counts", "Статистика"));
     let mut line = Line::default();
     line.push(
         &[
@@ -1359,8 +1374,9 @@ fn provenance_listing(document: &Value, instructions: &[Value]) -> Listing {
     );
     rows.push(Row::new(RowKind::Code, None, line));
 
-    let meta = format!(
+    let meta = tr_format!(
         "{} · {} lowered · {}",
+        "{} · преобразовано {} · {}",
         text::counted(instructions.len(), "instruction", "instructions"),
         lowered,
         text::counted(calls.len(), "call", "calls"),
@@ -1368,8 +1384,7 @@ fn provenance_listing(document: &Value, instructions: &[Value]) -> Listing {
     Listing {
         rows,
         meta,
-        note: Some(format!(
-            "SSA values are not stored with this pin ({} rebuilt on demand); listed: what became of each instruction, its calls and the summary.",
+        note: Some(tr_format!("SSA values are not stored with this pin ({} rebuilt on demand); listed: what became of each instruction, its calls and the summary.", "Значения SSA не сохранены и восстанавливаются по запросу ({}). Показаны результаты обработки инструкций, вызовы и сводка.",
             text::counted(count("values"), "value", "values"),
         )),
         addr_width: 0,

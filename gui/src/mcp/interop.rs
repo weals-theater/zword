@@ -44,9 +44,9 @@ impl Write {
     /// The verb a finished write reports with: "Imported names.idc: …".
     pub fn done(self) -> &'static str {
         match self {
-            Write::Interop | Write::Annotations => "Imported",
-            Write::DebugInfo => "Loaded",
-            Write::Signatures => "Applied",
+            Write::Interop | Write::Annotations => tr!("Imported", "Импортировано"),
+            Write::DebugInfo => tr!("Loaded", "Загружено"),
+            Write::Signatures => tr!("Applied", "Применено"),
         }
     }
 
@@ -62,8 +62,8 @@ impl Write {
     /// The button that repeats a refused write with the override.
     pub fn anyway(self) -> &'static str {
         match self {
-            Write::DebugInfo => "Load Anyway",
-            _ => "Import Anyway",
+            Write::DebugInfo => tr!("Load Anyway", "Всё равно загрузить"),
+            _ => tr!("Import Anyway", "Всё равно импортировать"),
         }
     }
 
@@ -262,16 +262,25 @@ impl Report {
                 let partial: Vec<String> = strings(&reply["partial"]);
                 if report.outcome == Outcome::Applied && !partial.is_empty() {
                     report.outcome = Outcome::Partial;
-                    report.reason = Some(sentence(&format!("Not read: {}", partial.join(", "))));
+                    report.reason = Some(sentence(&tr_format!(
+                        "Not read: {}",
+                        "Не удалось прочитать {}",
+                        partial.join(", ")
+                    )));
                 }
                 if reply["reason"] == "wrong_binary" {
                     report.can_override = true;
                     let why = strings(&reply["verification"]["reasons"]);
                     report.reason = Some(if why.is_empty() {
-                        "It does not look like a file of this binary.".to_owned()
+                        tr!(
+                            "It does not look like a file of this binary.",
+                            "Похоже, этот файл относится к другой программе."
+                        )
+                        .to_owned()
                     } else {
-                        sentence(&format!(
+                        sentence(&tr_format!(
                             "It does not look like a file of this binary: {}",
+                            "Похоже, этот файл относится к другой программе ({})",
                             why.join("; ")
                         ))
                     });
@@ -307,9 +316,16 @@ impl Report {
                             .and_then(|rest| rest.split(';').next())
                             .map(|id| format!(" ({})", short_id(id)))
                             .unwrap_or_default();
-                        format!("The file holds the annotations of another binary{other}.")
+                        tr_format!(
+                            "The file holds the annotations of another binary{other}.",
+                            "Файл содержит аннотации другой программы{other}."
+                        )
                     } else if raw.contains("is not a zword-annotations document") {
-                        "The file is not a Zword annotations export.".to_owned()
+                        tr!(
+                            "The file is not a Zword annotations export.",
+                            "Файл не содержит экспортированных аннотаций Zword."
+                        )
+                        .to_owned()
                     } else {
                         let errors = strings_at(&reply["errors"], "message");
                         match errors.first() {
@@ -337,18 +353,30 @@ impl Report {
                     Outcome::Partial => {
                         let problems = strings(&reply["debug_file"]["problems"]);
                         report.reason = Some(match problems.first() {
-                            Some(first) => {
-                                sentence(&format!("Parts of the file could not be read ({first})"))
-                            }
-                            None => "Parts of the file could not be read.".to_owned(),
+                            Some(first) => sentence(&tr_format!(
+                                "Parts of the file could not be read ({first})",
+                                "Часть файла не удалось прочитать ({first})"
+                            )),
+                            None => tr!(
+                                "Parts of the file could not be read.",
+                                "Часть файла не удалось прочитать."
+                            )
+                            .to_owned(),
                         });
                         report.detail.extend(problems.into_iter().skip(1));
                     }
                     Outcome::Rejected => {
                         report.can_override = true;
                         report.reason = Some(match reply["reason"].as_str() {
-                            Some(why) => sentence(&format!("It does not match this binary: {why}")),
-                            None => "It does not match this binary.".to_owned(),
+                            Some(why) => sentence(&tr_format!(
+                                "It does not match this binary: {why}",
+                                "Файл не соответствует программе ({why})"
+                            )),
+                            None => tr!(
+                                "It does not match this binary.",
+                                "Файл не соответствует программе."
+                            )
+                            .to_owned(),
                         });
                         let identity = |value: &Value| match (
                             value["pdb_guid"].as_str(),
@@ -404,9 +432,17 @@ impl Report {
                     Outcome::Partial => {
                         let partial = strings(&reply["partial"]);
                         report.reason = Some(if partial.iter().any(|part| part == "time_limit") {
-                            "Matching stopped at its time limit.".to_owned()
+                            tr!(
+                                "Matching stopped at its time limit.",
+                                "Поиск совпадений остановлен по истечении времени."
+                            )
+                            .to_owned()
                         } else {
-                            "The function index is not complete yet.".to_owned()
+                            tr!(
+                                "The function index is not complete yet.",
+                                "Индекс функций ещё не готов."
+                            )
+                            .to_owned()
                         });
                     }
                     Outcome::Rejected | Outcome::Failed => {
@@ -427,7 +463,11 @@ impl Report {
                     })
                     .collect();
                 if !names.is_empty() {
-                    report.detail.push(format!("Named: {}", names.join(", ")));
+                    report.detail.push(tr_format!(
+                        "Named: {}",
+                        "Присвоено имён — {}",
+                        names.join(", ")
+                    ));
                 }
             }
         }
@@ -468,15 +508,19 @@ impl Report {
             } else {
                 ""
             };
-            format!(
+            tr_format!(
                 "{} {subject}{partial}: {} applied, {} skipped, {} rejected",
+                "{} {subject}{partial} · применено {}, пропущено {}, отклонено {}",
                 self.write.done(),
                 text::grouped(self.applied),
                 text::grouped(self.skipped),
                 text::grouped(self.rejected),
             )
         } else {
-            let reason = self.reason.as_deref().unwrap_or("The engine refused it.");
+            let reason = self
+                .reason
+                .as_deref()
+                .unwrap_or(tr!("The engine refused it.", "Движок отклонил запрос."));
             let subject = if self.write == Write::Signatures {
                 "Library signatures were".to_owned()
             } else {
@@ -569,11 +613,11 @@ impl Export {
     /// The submenu entry and the save dialog's file type.
     pub fn label(self) -> &'static str {
         match self {
-            Export::Annotations => "Zword Annotations",
-            Export::IdaPython => "IDAPython Script…",
-            Export::GhidraScript => "Ghidra Script…",
-            Export::Map => "MAP File…",
-            Export::Symbols => "Symbol List…",
+            Export::Annotations => tr!("Zword Annotations", "Аннотации Zword"),
+            Export::IdaPython => tr!("IDAPython Script…", "Скрипт IDAPython…"),
+            Export::GhidraScript => tr!("Ghidra Script…", "Скрипт Ghidra…"),
+            Export::Map => tr!("MAP File…", "Файл MAP…"),
+            Export::Symbols => tr!("Symbol List…", "Список символов…"),
             Export::Csv => "CSV…",
         }
     }
@@ -581,11 +625,11 @@ impl Export {
     /// The file type's name in the save dialog.
     pub fn kind(self) -> &'static str {
         match self {
-            Export::Annotations => "Zword annotations",
-            Export::IdaPython => "IDAPython script",
-            Export::GhidraScript => "Ghidra script",
-            Export::Map => "MAP file",
-            Export::Symbols => "Symbol list",
+            Export::Annotations => tr!("Zword annotations", "Аннотации Zword"),
+            Export::IdaPython => tr!("IDAPython script", "Скрипт IDAPython"),
+            Export::GhidraScript => tr!("Ghidra script", "Скрипт Ghidra"),
+            Export::Map => tr!("MAP file", "Файл MAP"),
+            Export::Symbols => tr!("Symbol list", "Список символов"),
             Export::Csv => "CSV",
         }
     }
@@ -628,7 +672,10 @@ impl Export {
     /// (the first page's header with every page's entries, as
     /// `import_annotations` reads it) or the pages' text one after another.
     pub fn join(self, pages: &[ExportPage]) -> Result<Vec<u8>, String> {
-        let first = pages.first().ok_or("the export returned no page")?;
+        let first = pages.first().ok_or(tr!(
+            "the export returned no page",
+            "в ответе на запрос экспорта нет страницы"
+        ))?;
         match self {
             Export::Annotations => {
                 let mut document = first.header.clone();
@@ -642,8 +689,12 @@ impl Export {
                     object.insert("entry_count".into(), json!(entries.len()));
                     object.insert("entries".into(), Value::Array(entries));
                 }
-                let mut bytes = serde_json::to_vec_pretty(&document)
-                    .map_err(|error| format!("the document could not be written ({error})"))?;
+                let mut bytes = serde_json::to_vec_pretty(&document).map_err(|error| {
+                    tr_format!(
+                        "the document could not be written ({error})",
+                        "не удалось записать документ ({error})"
+                    )
+                })?;
                 bytes.push(b'\n');
                 Ok(bytes)
             }
@@ -663,11 +714,18 @@ impl Export {
         let skipped: u64 = pages.iter().map(|page| page.not_exported).sum();
         let what = text::counted(entries as usize, "annotation", "annotations");
         let left = if skipped > 0 {
-            format!(" ({} not exported)", text::grouped(skipped))
+            tr_format!(
+                " ({} not exported)",
+                " (не экспортировано {})",
+                text::grouped(skipped)
+            )
         } else {
             String::new()
         };
-        format!("Exported {what} to {file}{left}")
+        tr_format!(
+            "Exported {what} to {file}{left}",
+            "Экспорт в {file} · {what}{left}"
+        )
     }
 }
 
@@ -694,16 +752,23 @@ impl ExportPage {
             _ => status == Some("complete"),
         };
         if !complete || status == Some("failed") {
-            return Err(reply["message"]
-                .as_str()
-                .map(plain)
-                .unwrap_or_else(|| "The engine returned no export.".to_owned()));
+            return Err(reply["message"].as_str().map(plain).unwrap_or_else(|| {
+                tr!(
+                    "The engine returned no export.",
+                    "Движок не вернул данные экспорта."
+                )
+                .to_owned()
+            }));
         }
         let mut header = reply.clone();
         let entries = match header.get_mut("entries").map(Value::take) {
             Some(Value::Array(entries)) => entries,
             _ if export == Export::Annotations => {
-                return Err("The export has no entries.".to_owned());
+                return Err(tr!(
+                    "The export has no entries.",
+                    "В экспортируемых данных нет записей."
+                )
+                .to_owned());
             }
             _ => Vec::new(),
         };
@@ -735,10 +800,18 @@ impl ExportPage {
 /// The input of File > Import Annotations…: a JSON document and how many
 /// entries it holds.
 pub fn read_document(bytes: &[u8]) -> Result<(Value, u64), String> {
-    let document: Value = serde_json::from_slice(bytes)
-        .map_err(|error| format!("The file is not JSON ({error})."))?;
+    let document: Value = serde_json::from_slice(bytes).map_err(|error| {
+        tr_format!(
+            "The file is not JSON ({error}).",
+            "Файл не в формате JSON ({error})."
+        )
+    })?;
     if !document.is_object() {
-        return Err("The file is not a Zword annotations export.".to_owned());
+        return Err(tr!(
+            "The file is not a Zword annotations export.",
+            "Файл не содержит экспортированных аннотаций Zword."
+        )
+        .to_owned());
     }
     let entries = document["entries"].as_array().map_or(0, Vec::len) as u64;
     Ok((document, entries))
@@ -754,7 +827,11 @@ pub fn plain(message: &str) -> String {
             .to_owned();
     }
     if message.contains("within the MCP import root") {
-        return "The engine could not open the staged copy of the file.".to_owned();
+        return tr!(
+            "The engine could not open the staged copy of the file.",
+            "Движку не удалось открыть временную копию файла."
+        )
+        .to_owned();
     }
     let api = |clause: &str| {
         let lower = clause.trim().to_ascii_lowercase();
@@ -817,9 +894,12 @@ fn sentence(text: &str) -> String {
 /// The reason for a status with no message.
 fn fallback(status: &str) -> String {
     if status.is_empty() {
-        "The engine gave no answer.".to_owned()
+        tr!("The engine gave no answer.", "Движок не вернул ответ.").to_owned()
     } else {
-        format!("The engine answered “{status}”.")
+        tr_format!(
+            "The engine answered “{status}”.",
+            "Ответ движка — «{status}»."
+        )
     }
 }
 

@@ -57,14 +57,14 @@ impl SourceList {
         match (&self.message, &self.note, filter.is_empty()) {
             (Some(message), _, _) => message.clone(),
             (None, _, false) => {
-                format!("No classes in the available metadata match \u{201c}{filter}\u{201d}.")
+                tr_format!("No classes in the available metadata match \u{201c}{filter}\u{201d}.", "В доступных метаданных нет классов по запросу «{filter}».")
             }
             (None, Some(note), true) => note.clone(),
             (None, None, true) if source == ClassSource::Cpp => {
-                "No RTTI or vtables in the available results. Classes without RTTI may be missing."
+                tr!("No RTTI or vtables in the available results. Classes without RTTI may be missing.", "В результатах нет RTTI или виртуальных таблиц. Классы без RTTI могут отсутствовать.")
                     .into()
             }
-            (None, None, true) => "No classes in the available metadata.".into(),
+            (None, None, true) => tr!("No classes in the available metadata.", "В доступных метаданных нет классов.").into(),
         }
     }
 
@@ -447,7 +447,14 @@ impl ClassBrowser {
         cx: &ListContext<'_>,
     ) -> Option<Action> {
         let Some((generation, binary_id)) = binary else {
-            widgets::empty_state(ui, "Open a binary to see its classes.", None);
+            widgets::empty_state(
+                ui,
+                tr!(
+                    "Open a binary to see its classes.",
+                    "Откройте файл для просмотра классов."
+                ),
+                None,
+            );
             return None;
         };
         let ctx = ui.ctx().clone();
@@ -473,7 +480,9 @@ impl ClassBrowser {
             let mut retry = false;
             ui.horizontal(|ui| {
                 error_line(ui, &message);
-                retry = ui.add(widgets::small_action("Retry")).clicked();
+                retry = ui
+                    .add(widgets::small_action(tr!("Retry", "Повторить")))
+                    .clicked();
             });
             if retry {
                 self.list_mut()
@@ -490,7 +499,12 @@ impl ClassBrowser {
                 if let Some(next) = list.next
                     && list.pending.is_none()
                     && list.error.is_none()
-                    && ui.add(widgets::small_action("Load next page")).clicked()
+                    && ui
+                        .add(widgets::small_action(tr!(
+                            "Load next page",
+                            "Загрузить следующую страницу"
+                        )))
+                        .clicked()
                 {
                     let source = self.source;
                     self.list_mut()
@@ -543,8 +557,10 @@ impl ClassBrowser {
                 widgets::subheader(ui, self.source.label());
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(text::caption("Partly inferred").color(DARK.inferred))
-                    .on_hover_text(self.source.provenance());
+                ui.label(
+                    text::caption(tr!("Partly inferred", "Частично выведено")).color(DARK.inferred),
+                )
+                .on_hover_text(self.source.provenance());
                 let list = self.list();
                 if list.pending.is_some() {
                     ui.spinner();
@@ -576,8 +592,8 @@ impl ClassBrowser {
         ui.horizontal(|ui| {
             let id = ui.make_persistent_id("classes_filter");
             let hint = match self.source {
-                ClassSource::Swift => "Filter types",
-                _ => "Filter classes",
+                ClassSource::Swift => tr!("Filter types", "Фильтр типов"),
+                _ => tr!("Filter classes", "Фильтр классов"),
             };
             let output = egui::TextEdit::singleline(&mut self.filter)
                 .id(id)
@@ -667,21 +683,27 @@ impl ClassBrowser {
             })
             .fold(0.0, f32::max);
         let basis = measure
-            .caption(ui, "Inferred")
-            .max(measure.caption(ui, "Observed"))
-            .max(measure.caption(ui, "Basis"));
+            .caption(ui, tr!("Inferred", "Вывод"))
+            .max(measure.caption(ui, tr!("Observed", "Из файла")))
+            .max(measure.caption(ui, tr!("Basis", "Источник")));
         let columns = [
             ListColumn::new(
-                "Name",
+                tr!("Name", "Имя"),
                 Col::flex(widest + tokens::S4, GLYPH_W + measure.mono(12)),
             ),
-            ListColumn::new("Basis", Col::fixed(basis).optional(2)),
+            ListColumn::new(tr!("Basis", "Источник"), Col::fixed(basis).optional(2)),
             ListColumn::new(
-                "Address",
-                Col::fixed(measure.mono(digits).max(measure.caption(ui, "Address"))).optional(1),
+                tr!("Address", "Адрес"),
+                Col::fixed(
+                    measure
+                        .mono(digits)
+                        .max(measure.caption(ui, tr!("Address", "Адрес"))),
+                )
+                .optional(1),
             ),
         ];
-        let own_width = measure.caption(ui, "Xrefs to Its Table") + tokens::S6;
+        let own_width =
+            measure.caption(ui, tr!("Xrefs to Its Table", "Ссылки на таблицу")) + tokens::S6;
         let mut toggled = None;
         let mut meta_pick = None;
         let mut own: Option<(usize, OwnEntry)> = None;
@@ -770,7 +792,10 @@ impl ClassBrowser {
                     _ => name.clone(),
                 };
                 ctx.copy_text(copied);
-                widgets::flash(ctx, format!("Copied \u{201c}{name}\u{201d}"));
+                widgets::flash(
+                    ctx,
+                    tr_format!("Copied \u{201c}{name}\u{201d}", "Скопировано «{name}»"),
+                );
             }
             None => {}
         }
@@ -927,12 +952,18 @@ impl View<'_> {
                 };
                 (name, member.detail.clone())
             }
-            RowKind::Loading => (format!("Reading the class{}", text::ELLIPSIS), None),
+            RowKind::Loading => (
+                tr_format!("Reading the class{}", "Загрузка класса{}", text::ELLIPSIS),
+                None,
+            ),
             RowKind::Failed { message, .. } => (text::error_text(message).message, None),
             RowKind::More {
                 left: Some(left), ..
-            } => (format!("{} more", text::grouped(*left as u64)), None),
-            RowKind::More { left: None, .. } => ("More".to_owned(), None),
+            } => (
+                tr_format!("{} more", "Ещё {}", text::grouped(*left as u64)),
+                None,
+            ),
+            RowKind::More { left: None, .. } => (tr!("More", "Ещё").to_owned(), None),
         }
     }
 
@@ -962,7 +993,11 @@ impl View<'_> {
             return None;
         };
         let mut picked = None;
-        let label = if expanded { "Close" } else { "Open" };
+        let label = if expanded {
+            tr!("Close", "Закрыть")
+        } else {
+            tr!("Open", "Открыть")
+        };
         let enter = ItemAction::Follow.shortcut().map(text::key_hint);
         let mut button = egui::Button::new(text::ui(label));
         if let Some(hint) = &enter {
@@ -973,7 +1008,7 @@ impl View<'_> {
             ui.close();
         }
         let has_address = self.classes.get(index).and_then(|c| c.address).is_some();
-        let mut xrefs = egui::Button::new(text::ui("Xrefs to Its Table"));
+        let mut xrefs = egui::Button::new(text::ui(tr!("Xrefs to Its Table", "Ссылки на таблицу")));
         if let Some(hint) = ItemAction::Xrefs.shortcut().map(text::key_hint) {
             xrefs = xrefs.shortcut_text(text::caption(hint));
         }
@@ -981,7 +1016,13 @@ impl View<'_> {
             picked = Some(OwnEntry::Xrefs);
             ui.close();
         }
-        if ui.add(egui::Button::new(text::ui("Copy Name"))).clicked() {
+        if ui
+            .add(egui::Button::new(text::ui(tr!(
+                "Copy Name",
+                "Копировать имя"
+            ))))
+            .clicked()
+        {
             picked = Some(OwnEntry::CopyName);
             ui.close();
         }
@@ -1025,7 +1066,7 @@ impl View<'_> {
                 }
                 let mark = class
                     .partial
-                    .then(|| format!("  {} Partial", text::WARN_GLYPH));
+                    .then(|| tr_format!("  {} Partial", "  {} Частично", text::WARN_GLYPH));
                 if let Some(mark) = &mark {
                     parts.push((mark.as_str(), fonts::caption(), DARK.warn));
                 }
@@ -1064,7 +1105,10 @@ impl View<'_> {
             }
             RowKind::Failed { message, .. } => {
                 ui.add_space(GLYPH_W);
-                if ui.add(widgets::small_action("Retry")).clicked() {
+                if ui
+                    .add(widgets::small_action(tr!("Retry", "Повторить")))
+                    .clicked()
+                {
                     pick = Some(CellPick::Meta);
                 }
                 cell(ui, text::caption(name).color(DARK.bad), Some(message));
@@ -1073,7 +1117,10 @@ impl View<'_> {
                 ui.add_space(GLYPH_W);
                 if ui
                     .add(widgets::small_action(name))
-                    .on_hover_text("Read the next page of this class")
+                    .on_hover_text(tr!(
+                        "Read the next page of this class",
+                        "Загрузить следующую страницу класса"
+                    ))
                     .clicked()
                 {
                     pick = Some(CellPick::Meta);
@@ -1089,22 +1136,41 @@ impl View<'_> {
                 let class = &self.classes[*index];
                 match (class.source, class.inferred) {
                     (_, true) => (
-                        "Inferred",
+                        tr!("Inferred", "Вывод"),
                         DARK.inferred,
-                        "A vtable without RTTI, found from code that stores its address",
+                        tr!(
+                            "A vtable without RTTI, found from code that stores its address",
+                            "Виртуальная таблица без RTTI найдена по коду, который сохраняет её адрес"
+                        ),
                     ),
                     (ClassSource::Cpp, false) => (
                         "RTTI",
                         DARK.observed,
-                        "Read from the image's RTTI structures and symbols",
+                        tr!(
+                            "Read from the image's RTTI structures and symbols",
+                            "Прочитано из структур RTTI и символов образа"
+                        ),
                     ),
-                    _ => ("Metadata", DARK.observed, "Read from the image's metadata"),
+                    _ => (
+                        tr!("Metadata", "Метаданные"),
+                        DARK.observed,
+                        tr!(
+                            "Read from the image's metadata",
+                            "Прочитано из метаданных образа"
+                        ),
+                    ),
                 }
             }
-            RowKind::Member(member) if member.inferred => {
-                ("Inferred", DARK.inferred, inferred_why(member))
-            }
-            RowKind::Member(_) => ("Observed", DARK.observed, "Read from the image"),
+            RowKind::Member(member) if member.inferred => (
+                tr!("Inferred", "Вывод"),
+                DARK.inferred,
+                inferred_why(member),
+            ),
+            RowKind::Member(_) => (
+                tr!("Observed", "Из файла"),
+                DARK.observed,
+                tr!("Read from the image", "Прочитано из образа"),
+            ),
             _ => return,
         };
         cell(ui, text::caption(word).color(color), Some(tip));
@@ -1132,18 +1198,30 @@ impl View<'_> {
 fn inferred_why(member: &Member) -> &'static str {
     match member.kind {
         MemberKind::Slot if member.detail.is_some() => {
-            "The slot's value is read from the table; its name is made up by the engine"
+            tr!(
+                "The slot's value is read from the table; its name is made up by the engine",
+                "Значение слота прочитано из таблицы, имя назначено движком"
+            )
         }
         MemberKind::Slot | MemberKind::Method | MemberKind::AccessFunction => {
-            "The address is read from the image; that a function starts there is inferred"
+            tr!(
+                "The address is read from the image; that a function starts there is inferred",
+                "Адрес прочитан из образа, начало функции по этому адресу предполагается"
+            )
         }
         MemberKind::Constructor | MemberKind::Destructor => {
-            "Found from a function that writes the class's vtable: a constructor or destructor, or code one was inlined into"
+            tr!(
+                "Found from a function that writes the class's vtable: a constructor or destructor, or code one was inlined into",
+                "Найдено по функции, которая записывает виртуальную таблицу класса. Это может быть конструктор, деструктор или код с их подстановкой"
+            )
         }
         MemberKind::VTable => {
-            "A table found from code that stores its address; its end is inferred"
+            tr!(
+                "A table found from code that stores its address; its end is inferred",
+                "Таблица найдена по коду, который сохраняет её адрес. Конец таблицы определён косвенно"
+            )
         }
-        _ => "Inferred by the engine",
+        _ => tr!("Inferred by the engine", "Определено движком"),
     }
 }
 
@@ -1154,19 +1232,22 @@ fn class_tip(class: &ClassRow) -> String {
         tip.push_str(&format!("\n{kind}"));
     }
     for base in class.bases.iter().take(8) {
-        let mut line = format!("\nBase {}", base.name);
+        let mut line = tr_format!("\nBase {}", "\nБазовый класс {}", base.name);
         if let Some(offset) = base.offset {
-            line.push_str(&format!(" at offset {offset}"));
+            line.push_str(&tr_format!(" at offset {offset}", " по смещению {offset}"));
         }
         if base.is_virtual {
-            line.push_str(" (virtual)");
+            line.push_str(tr!(" (virtual)", " (виртуальный)"));
         }
         tip.push_str(&line);
     }
     if let Some(address) = class.address {
         tip.push_str(&format!("\n{}", text::addr(address)));
     }
-    tip.push_str("\nEnter opens it, X lists its table's references");
+    tip.push_str(tr!(
+        "\nEnter opens it, X lists its table's references",
+        "\nEnter — открыть, X — показать ссылки на таблицу"
+    ));
     text::display_text(&tip, 1024, true)
 }
 
@@ -1180,11 +1261,14 @@ fn member_tip(member: &Member, name: &str) -> String {
         tip.push_str(&format!("\n{}", text::addr(address)));
     }
     if member.class.is_some() {
-        tip.push_str("\nEnter selects this class");
+        tip.push_str(tr!("\nEnter selects this class", "\nEnter — выбрать класс"));
     } else if member.function {
-        tip.push_str("\nEnter opens the function");
+        tip.push_str(tr!(
+            "\nEnter opens the function",
+            "\nEnter — открыть функцию"
+        ));
     } else if member.address.is_some() {
-        tip.push_str("\nEnter shows its bytes");
+        tip.push_str(tr!("\nEnter shows its bytes", "\nEnter — показать байты"));
     }
     if member.inferred {
         tip.push_str(&format!("\n{}", inferred_why(member)));

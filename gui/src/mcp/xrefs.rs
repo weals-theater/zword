@@ -104,16 +104,16 @@ impl XrefKind {
     /// The short word in the Kind column.
     pub fn label(&self) -> String {
         match self {
-            Self::Call | Self::ImportCall => "call".into(),
-            Self::Jump | Self::ImportJump => "jump".into(),
-            Self::Branch => "branch".into(),
-            Self::Table => "table".into(),
-            Self::Offset => "offset".into(),
-            Self::Read => "read".into(),
-            Self::Write => "write".into(),
-            Self::ReadWrite => "read/write".into(),
-            Self::Message => "message".into(),
-            Self::Pointer => "pointer".into(),
+            Self::Call | Self::ImportCall => tr!("call", "вызов").into(),
+            Self::Jump | Self::ImportJump => tr!("jump", "переход").into(),
+            Self::Branch => tr!("branch", "ветвление").into(),
+            Self::Table => tr!("table", "таблица").into(),
+            Self::Offset => tr!("offset", "смещение").into(),
+            Self::Read => tr!("read", "чтение").into(),
+            Self::Write => tr!("write", "запись").into(),
+            Self::ReadWrite => tr!("read/write", "чтение/запись").into(),
+            Self::Message => tr!("message", "сообщение").into(),
+            Self::Pointer => tr!("pointer", "указатель").into(),
             Self::Other(kind) => kind.replace('_', " "),
         }
     }
@@ -121,19 +121,40 @@ impl XrefKind {
     /// What the kind means, for the Kind cell's tooltip.
     pub fn describe(&self) -> &'static str {
         match self {
-            Self::Call => "A direct call",
-            Self::Jump => "A direct jump (a tail call when it leaves the function)",
-            Self::Branch => "A conditional branch that leaves the function",
-            Self::Table => "An entry of a jump table",
-            Self::ImportCall => "A call through an import slot",
-            Self::ImportJump => "A jump through an import slot",
-            Self::Offset => "The address is taken (adr, adrp+add, lea)",
-            Self::Read => "A load from the address",
-            Self::Write => "A store to the address",
-            Self::ReadWrite => "A load and a store",
-            Self::Message => "An Objective-C message send of this method's selector",
-            Self::Pointer => "A data word holds the address",
-            Self::Other(_) => "A reference",
+            Self::Call => tr!("A direct call", "Прямой вызов"),
+            Self::Jump => tr!(
+                "A direct jump (a tail call when it leaves the function)",
+                "Прямой переход, при выходе за границу функции — хвостовой вызов"
+            ),
+            Self::Branch => tr!(
+                "A conditional branch that leaves the function",
+                "Условный переход за пределы функции"
+            ),
+            Self::Table => tr!("An entry of a jump table", "Запись таблицы переходов"),
+            Self::ImportCall => tr!(
+                "A call through an import slot",
+                "Вызов через таблицу импорта"
+            ),
+            Self::ImportJump => tr!(
+                "A jump through an import slot",
+                "Переход через таблицу импорта"
+            ),
+            Self::Offset => tr!(
+                "The address is taken (adr, adrp+add, lea)",
+                "Получение адреса (adr, adrp+add, lea)"
+            ),
+            Self::Read => tr!("A load from the address", "Чтение по адресу"),
+            Self::Write => tr!("A store to the address", "Запись по адресу"),
+            Self::ReadWrite => tr!("A load and a store", "Чтение и запись"),
+            Self::Message => tr!(
+                "An Objective-C message send of this method's selector",
+                "Отправка сообщения Objective-C с селектором этого метода"
+            ),
+            Self::Pointer => tr!(
+                "A data word holds the address",
+                "Адрес записан в слове данных"
+            ),
+            Self::Other(_) => tr!("A reference", "Ссылка"),
         }
     }
 
@@ -229,11 +250,23 @@ impl XrefPage {
             if matches!(status, Status::NotFound | Status::Unsupported) {
                 return Ok(Self {
                     status,
-                    message: Some(reply_message(reply, "The server found nothing to look up.")),
+                    message: Some(reply_message(
+                        reply,
+                        tr!(
+                            "The server found nothing to look up.",
+                            "Сервер не нашёл объект для поиска."
+                        ),
+                    )),
                     ..Self::default()
                 });
             }
-            return Err(reply_message(reply, "The server returned no references."));
+            return Err(reply_message(
+                reply,
+                tr!(
+                    "The server returned no references.",
+                    "Сервер не вернул ссылок."
+                ),
+            ));
         };
         let mut rows: Vec<XrefRow> = rows.iter().map(XrefRow::parse).collect();
         rows.extend(
@@ -364,8 +397,13 @@ pub fn parse_preview(reply: &Value, site: u64) -> Result<String, String> {
         .find(|instruction| instruction.address == site)
         .map(|instruction| instruction.text)
         .ok_or_else(|| {
-            page.message
-                .unwrap_or_else(|| "No instruction decodes at this site.".into())
+            page.message.unwrap_or_else(|| {
+                tr!(
+                    "No instruction decodes at this site.",
+                    "Не удалось декодировать инструкцию по этому адресу."
+                )
+                .into()
+            })
         })
 }
 

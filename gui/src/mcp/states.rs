@@ -33,8 +33,8 @@ pub enum RefinementState {
 impl RefinementState {
     pub fn label(&self) -> &str {
         match self {
-            RefinementState::Pending => "pending",
-            RefinementState::Failed => "failed",
+            RefinementState::Pending => tr!("pending", "ожидание"),
+            RefinementState::Failed => tr!("failed", "ошибка"),
             RefinementState::Other(state) => state,
         }
     }
@@ -126,9 +126,17 @@ impl Refinement {
         self.pending
             .iter()
             .map(|item| match item.as_str() {
-                "function" => "the function row (name and its source)".to_owned(),
-                "index" => "the index summary".to_owned(),
-                "declaration_types" => "the declaration's types from the symbol".to_owned(),
+                "function" => tr!(
+                    "the function row (name and its source)",
+                    "строка функции (имя и источник)"
+                )
+                .to_owned(),
+                "index" => tr!("the index summary", "сводка индекса").to_owned(),
+                "declaration_types" => tr!(
+                    "the declaration's types from the symbol",
+                    "типы объявления из символа"
+                )
+                .to_owned(),
                 other => other.replace('_', " "),
             })
             .collect::<Vec<_>>()
@@ -270,7 +278,7 @@ fn site_from_object(row: &Value) -> Option<RelocationSite> {
         return None;
     }
     Some(RelocationSite {
-        kind: kind.unwrap_or_else(|| "unknown type".into()),
+        kind: kind.unwrap_or_else(|| tr!("unknown type", "неизвестный тип").into()),
         address,
         loaded_by: ["loaded_by", "instruction"]
             .iter()
@@ -349,8 +357,9 @@ fn index_warnings(index: &Value) -> Vec<String> {
                     (None, bytes) => {
                         let mut line = kind.replace('_', " ");
                         if let Some(bytes) = bytes {
-                            line.push_str(&format!(
+                            line.push_str(&tr_format!(
                                 " ({} bytes)",
+                                " ({} байт)",
                                 crate::theme::text::grouped(bytes)
                             ));
                         }
@@ -427,8 +436,9 @@ impl LimitHit {
     /// it.
     pub fn describe(&self) -> String {
         let grouped = crate::theme::text::grouped;
-        let mut line = format!(
+        let mut line = tr_format!(
             "Results are limited: the reference index stopped at its bound on {}",
+            "Показаны не все результаты. При построении индекса ссылок достигнут предел по параметру {}",
             self.limit.replace('_', " ")
         );
         if let Some(value) = self.value {
@@ -437,14 +447,19 @@ impl LimitHit {
         line.push('.');
         match (&self.parameter, self.hard_cap) {
             (_, Some(cap)) if self.value.is_some_and(|value| value >= cap) => {
-                line.push_str(" The bound is at its largest value.");
+                line.push_str(tr!(
+                    " The bound is at its largest value.",
+                    " Установлено максимальное значение."
+                ));
             }
-            (Some(parameter), Some(cap)) => line.push_str(&format!(
+            (Some(parameter), Some(cap)) => line.push_str(&tr_format!(
                 " Building it again with a higher {parameter} (at most {}) indexes the rest.",
+                " Для полного индекса увеличьте {parameter} (максимум {}) и перестройте индекс.",
                 grouped(cap)
             )),
-            (Some(parameter), None) => line.push_str(&format!(
-                " Building it again with a higher {parameter} indexes the rest."
+            (Some(parameter), None) => line.push_str(&tr_format!(
+                " Building it again with a higher {parameter} indexes the rest.",
+                " Для полного индекса увеличьте {parameter} и перестройте индекс."
             )),
             (None, _) => {}
         }
@@ -551,7 +566,7 @@ impl Unknowns {
             .collect();
         let more = self.more(lines.len());
         if more > 0 && !lines.is_empty() {
-            lines.push(format!("and {more} more"));
+            lines.push(tr_format!("and {more} more", "и ещё {more}"));
         }
         lines
     }
@@ -563,10 +578,14 @@ impl Unknowns {
 /// engine's `demangled` holds.
 pub fn demangle_scheme_label(scheme: &str) -> String {
     match scheme {
-        "itanium" => "Itanium C++, decoded in full".into(),
-        "itanium_name_only" => "Itanium C++, name only (no parameter types)".into(),
-        "rust_legacy" => "Rust (legacy mangling)".into(),
-        "rust_v0" => "Rust (v0 mangling)".into(),
+        "itanium" => tr!("Itanium C++, decoded in full", "Itanium C++, полное имя").into(),
+        "itanium_name_only" => tr!(
+            "Itanium C++, name only (no parameter types)",
+            "Itanium C++, имя без типов параметров"
+        )
+        .into(),
+        "rust_legacy" => tr!("Rust (legacy mangling)", "Rust (старый формат имён)").into(),
+        "rust_v0" => tr!("Rust (v0 mangling)", "Rust (формат имён v0)").into(),
         "msvc" => "MSVC C++".into(),
         "swift" => "Swift".into(),
         other => text::label(other).replace('_', " "),

@@ -14,8 +14,11 @@ pub fn failed_with_retry(ui: &mut Ui, error: &str, label: &str) -> bool {
     ui.horizontal_wrapped(|ui| {
         // One plain sentence; the tool name stays in the tooltip.
         error_line(ui, error);
-        ui.add(widgets::small_action("Retry"))
-            .on_hover_text(format!("Read the {label} again"))
+        ui.add(widgets::small_action(tr!("Retry", "Повторить")))
+            .on_hover_text(tr_format!(
+                "Read the {label} again",
+                "Загрузить заново · {label}"
+            ))
             .clicked()
     })
     .inner

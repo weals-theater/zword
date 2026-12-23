@@ -318,7 +318,11 @@ impl Tab {
                     let count = lines.clone().count();
                     Some(Copied {
                         text: self.pseudocode_text(lines)?,
-                        notice: format!("Copied {}", text::counted(count, "line", "lines")),
+                        notice: tr_format!(
+                            "Copied {}",
+                            "Скопировано {}",
+                            text::counted(count, "line", "lines")
+                        ),
                     })
                 }
                 CodePane::Disassembly => {
@@ -326,8 +330,9 @@ impl Tab {
                     let count = indices.clone().count();
                     Some(Copied {
                         text: self.disassembly_text(indices, CopyLabels::Inside)?,
-                        notice: format!(
+                        notice: tr_format!(
                             "Copied {}",
+                            "Скопировано {}",
                             text::counted(count, "instruction", "instructions")
                         ),
                     })
@@ -348,7 +353,7 @@ impl Tab {
                 if let Some(line) = view.selected_line.filter(|&line| line < view.lines().len()) {
                     return Some(Copied {
                         text: self.pseudocode_text(line..=line)?,
-                        notice: "Copied line".into(),
+                        notice: tr!("Copied line", "Строка скопирована").into(),
                     });
                 }
                 let count = view.lines().len();
@@ -364,7 +369,7 @@ impl Tab {
                 {
                     return Some(Copied {
                         text: self.disassembly_text(index..=index, CopyLabels::Inside)?,
-                        notice: "Copied line".into(),
+                        notice: tr!("Copied line", "Строка скопирована").into(),
                     });
                 }
                 let count = view.instructions.len();
@@ -408,7 +413,7 @@ impl Tab {
             .as_ref()
             .map(|view| self.address_label(function_entry(view)))
             .unwrap_or_default();
-        format!("Copied {name}: {what}")
+        tr_format!("Copied {name}: {what}", "Скопировано {name} · {what}")
     }
 
     /// The open function's pseudocode `lines`, with their comments.

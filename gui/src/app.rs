@@ -286,11 +286,20 @@ impl ZwordApp {
             .or_else(|| (!saved_server.is_empty()).then(|| Path::new(saved_server)));
         let found = locate::find_server(configured).ok_or_else(|| match configured {
             Some(p) if self.options.server.is_some() => {
-                format!("zword-mcp not found at {} (from --server)", p.display())
+                tr_format!(
+                    "zword-mcp not found at {} (from --server)",
+                    "Файл zword-mcp не найден по пути {} (из --server)",
+                    p.display()
+                )
             }
-            Some(p) => format!("zword-mcp not found at {}; fix it in Settings", p.display()),
-            None => format!(
+            Some(p) => tr_format!(
+                "zword-mcp not found at {}; fix it in Settings",
+                "Файл zword-mcp не найден по пути {}. Измените путь в настройках.",
+                p.display()
+            ),
+            None => tr_format!(
                 "{} was not found beside zword-gui or on PATH. Choose the engine in Settings.",
+                "Файл {} не найден рядом с zword-gui или в PATH. Выберите движок в настройках.",
                 locate::executable_name()
             ),
         })?;
@@ -300,7 +309,11 @@ impl ZwordApp {
             .clone()
             .unwrap_or_else(|| PathBuf::from(s.store.trim()));
         if store.as_os_str().is_empty() {
-            return Err("No store directory is available. Choose one in Settings.".into());
+            return Err(tr!(
+                "No store directory is available. Choose one in Settings.",
+                "Папка хранилища недоступна. Выберите другую в настройках."
+            )
+            .into());
         }
         Ok(ServerSettings {
             executable: found.path().to_path_buf(),

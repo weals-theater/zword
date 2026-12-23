@@ -96,16 +96,20 @@ fn goal_hit(goal: &Goal, functions: &[FunctionRow], macho: bool) -> Hit {
         Some((named, kind)) if *kind != HitKind::Function => (named.clone(), *kind),
         Some((named, _)) => (named.clone(), HitKind::Data),
         None => (
-            place.map_or_else(|| "Data".to_owned(), |place| format!("Data in {place}")),
+            place.map_or_else(
+                || tr!("Data", "Данные").to_owned(),
+                |place| tr_format!("Data in {place}", "Данные в {place}"),
+            ),
             HitKind::Data,
         ),
     };
-    let mut tip = format!(
+    let mut tip = tr_format!(
         "{}: data no loaded function holds",
+        "{} — данные вне загруженных функций",
         text::addr(goal.address)
     );
     if let Some(place) = place {
-        tip.push_str(&format!("\nIn {}", text::display_label(place)));
+        tip.push_str(&tr_format!("\nIn {}", "\nВ {}", text::display_label(place)));
     }
     let mut hit = Hit::place(kind, title, goal.address, functions, tip);
     hit.target = Some(QuickOpenAction::Data {
@@ -325,7 +329,13 @@ pub(super) fn search_remote(
                     if let Some(hit) = confirmed_address_hit(&value, address) {
                         result.rows.push(hit);
                     } else {
-                        result.notice = Some("No containing function confirmed.".into());
+                        result.notice = Some(
+                            tr!(
+                                "No containing function confirmed.",
+                                "Не удалось подтвердить, что адрес входит в функцию."
+                            )
+                            .into(),
+                        );
                     }
                 }
                 Err(message) => result.notice = Some(message),
@@ -360,16 +370,17 @@ pub(super) fn parse_sweep_names(value: &Value) -> Result<SearchResult, String> {
     if value["status"] == "sweep_not_prepared" {
         return Ok(SearchResult {
             rows: Vec::new(),
-            notice: Some("Showing loaded functions. Analyze to search the wider index.".into()),
+            notice: Some(tr!("Showing loaded functions. Analyze to search the wider index.", "Показаны загруженные функции. Для поиска по расширенному индексу запустите анализ.").into()),
         });
     }
     let status = Status::parse(&value["status"]);
     if !status.has_answer() {
         return Err(reply_message(value, status.label()));
     }
-    let functions = value["functions"]
-        .as_array()
-        .ok_or("The search reply has no function list.")?;
+    let functions = value["functions"].as_array().ok_or(tr!(
+        "The search reply has no function list.",
+        "В ответе на запрос нет списка функций."
+    ))?;
     let rows = functions
         .iter()
         .take(RESULT_LIMIT)
@@ -384,9 +395,15 @@ pub(super) fn parse_sweep_names(value: &Value) -> Result<SearchResult, String> {
 
 fn results_notice(status: Status, continuation: Option<impl Copy>) -> Option<String> {
     let message = match (status, continuation.is_some()) {
-        (Status::Partial, true) => "Partial index · more matches available.",
-        (Status::Partial, false) => "Partial index.",
-        (_, true) => "More matches available. Narrow the query.",
+        (Status::Partial, true) => tr!(
+            "Partial index · more matches available.",
+            "Индекс неполный · есть ещё совпадения."
+        ),
+        (Status::Partial, false) => tr!("Partial index.", "Индекс неполный."),
+        (_, true) => tr!(
+            "More matches available. Narrow the query.",
+            "Есть ещё совпадения. Уточните запрос."
+        ),
         _ => return None,
     };
     Some(message.into())
@@ -449,19 +466,20 @@ fn search_call(
 ) -> Result<Value, String> {
     // Keep Quick Open's single request slot usable even behind a long sweep.
     if !current() {
-        return Err("Search superseded.".into());
+        return Err(tr!("Search superseded.", "Запущен новый поиск.").into());
     }
     let result = client
         .call_tool(tool, arguments, SEARCH_TIMEOUT)
         .map_err(|error| format!("{tool}: {error}"))?;
     if !current() {
-        return Err("Search superseded.".into());
+        return Err(tr!("Search superseded.", "Запущен новый поиск.").into());
     }
     match reply_error(&result) {
         Some(ReplyError::Other(message)) => Err(format!("{tool}: {message}")),
-        Some(ReplyError::BudgetTooSmall { .. }) => {
-            Err(format!("{tool}: the reply exceeded the search budget."))
-        }
+        Some(ReplyError::BudgetTooSmall { .. }) => Err(tr_format!(
+            "{tool}: the reply exceeded the search budget.",
+            "{tool} — ответ превысил лимит поиска."
+        )),
         None => Ok(result),
     }
 }

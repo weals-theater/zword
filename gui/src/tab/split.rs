@@ -497,8 +497,9 @@ impl Tab {
             }
             Err(message) => {
                 if let Some(pinned) = self.panes.pinned.take() {
-                    self.state.activity.log(format!(
+                    self.state.activity.log(tr_format!(
                         "The pinned pseudocode of {} was not restored ({message})",
+                        "Не удалось восстановить закреплённый псевдокод {} ({message})",
                         self.pinned_name(&pinned)
                     ));
                 }
@@ -546,18 +547,30 @@ impl Tab {
             .map_or(0, |decompilation| decompilation.lines.len());
         let name = self.pinned_name(pinned);
         let meta = format!("{name} · {}", text::counted(lines, "line", "lines"));
-        let open_hint = format!("Open {name} in the view above");
-        let (unpin, open) = code_pane_header(ui, "Pinned", &meta, focused, |ui| {
-            let unpin = ui
-                .add(widgets::small_action("Unpin"))
-                .on_hover_text("Close the pinned pseudocode")
-                .clicked();
-            let open = ui
-                .add(widgets::small_action("Open"))
-                .on_hover_text(open_hint)
-                .clicked();
-            (unpin, open)
-        });
+        let open_hint = tr_format!(
+            "Open {name} in the view above",
+            "Открыть {name} в верхней панели"
+        );
+        let (unpin, open) = code_pane_header(
+            ui,
+            tr!("Pinned", "Закреплено"),
+            &meta,
+            focused,
+            |ui| {
+                let unpin = ui
+                    .add(widgets::small_action(tr!("Unpin", "Открепить")))
+                    .on_hover_text(tr!(
+                        "Close the pinned pseudocode",
+                        "Закрыть закреплённый псевдокод"
+                    ))
+                    .clicked();
+                let open = ui
+                    .add(widgets::small_action(tr!("Open", "Открыть")))
+                    .on_hover_text(open_hint)
+                    .clicked();
+                (unpin, open)
+            },
+        );
         if unpin {
             self.panes.pinned = None;
             return;
@@ -606,7 +619,10 @@ impl Tab {
             Some(pseudocode::PseudoAction::Item(ItemAction::StepInto, _)) => {
                 widgets::flash(
                     ui.ctx(),
-                    "Step Into works in the live pseudocode; the pinned view stays put",
+                    tr!(
+                        "Step Into works in the live pseudocode; the pinned view stays put",
+                        "Шаг с заходом работает в основной панели. Закреплённый псевдокод остаётся на месте"
+                    ),
                 );
             }
             Some(pseudocode::PseudoAction::Item(action, target)) => {
@@ -709,7 +725,10 @@ impl Tab {
                 } => self.item_action(ctx, ItemAction::Follow, target),
                 _ => match self.pinned_call() {
                     Some(address) => self.follow_address(address),
-                    None => widgets::flash(ctx, "Nothing to follow here"),
+                    None => widgets::flash(
+                        ctx,
+                        tr!("Nothing to follow here", "Здесь нет цели перехода"),
+                    ),
                 },
             },
             other => self.item_action(ctx, other, target),

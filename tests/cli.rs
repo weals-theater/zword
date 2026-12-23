@@ -1,6 +1,89 @@
 use std::process::Command;
 
 #[test]
+fn localized_help_uses_the_same_commands_and_keeps_english_available() {
+    let cli = env!("CARGO_BIN_EXE_zword");
+    let mcp = env!("CARGO_BIN_EXE_zword-mcp");
+    for (exe, args, flag, ru, en) in [
+        (
+            cli,
+            &["--help"][..],
+            "find-function",
+            "Команды:",
+            "Commands:",
+        ),
+        (
+            cli,
+            &["inspect", "-h"],
+            "--pe-detail",
+            "заголовка PE",
+            "PE header",
+        ),
+        (
+            cli,
+            &["help", "decompile"],
+            "--text",
+            "текст псевдокода",
+            "pseudocode text",
+        ),
+        (
+            cli,
+            &["firmware", "--help"],
+            "--board",
+            "Пути к узлам",
+            "DeviceTree node paths",
+        ),
+        (
+            mcp,
+            &["--help"],
+            "--import-root",
+            "Каталог импорта",
+            "Directory from which",
+        ),
+        (
+            mcp,
+            &["setup", "--help"],
+            "--print",
+            "Показать план",
+            "Show what",
+        ),
+    ] {
+        for language in [None, Some("RU_ru.UTF-8"), Some("en")] {
+            let mut command = Command::new(exe);
+            command.args(args).env_remove("ZWORD_LANG");
+            if let Some(value) = language {
+                command.env("ZWORD_LANG", value);
+            }
+            let result = command.output().expect("requesting help");
+            assert!(result.status.success(), "{args:?} {language:?}");
+            let text = String::from_utf8(result.stdout).expect("UTF-8 help");
+            let (usage, description) = if language == Some("en") {
+                ("Usage:", en)
+            } else {
+                ("Использование:", ru)
+            };
+            for expected in [flag, usage, description] {
+                assert!(
+                    text.contains(expected),
+                    "{args:?} {language:?} missing {expected} in {text}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn localized_help_preserves_claps_missing_command_exit_status_and_stream() {
+    let result = Command::new(env!("CARGO_BIN_EXE_zword"))
+        .env("ZWORD_LANG", "ru-RU")
+        .output()
+        .expect("requesting default help");
+    assert_eq!(result.status.code(), Some(2));
+    assert!(result.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("Использование:"));
+}
+
+#[test]
 fn command_help_runs_through_executable_entry_point() {
     let help = Command::new(env!("CARGO_BIN_EXE_zword"))
         .arg("--help")

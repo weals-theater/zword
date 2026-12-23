@@ -522,9 +522,10 @@ impl Tab {
                 }
                 Err(message) => {
                     if self.annotate.error.as_deref() != Some(message.as_str()) {
-                        self.state
-                            .activity
-                            .log(format!("Annotations could not be read ({message})"));
+                        self.state.activity.log(tr_format!(
+                            "Annotations could not be read ({message})",
+                            "Не удалось прочитать аннотации ({message})"
+                        ));
                     }
                     self.annotate.error = Some(message);
                 }
@@ -628,7 +629,11 @@ impl Tab {
                                 .iter()
                                 .any(|row| row.kind != kind || Some(&row.key) != query.key.as_ref())
                         {
-                            return Err("The annotation could not be read in full.".into());
+                            return Err(tr!(
+                                "The annotation could not be read in full.",
+                                "Не удалось прочитать аннотацию целиком."
+                            )
+                            .into());
                         }
                         prefill.revision = Some(page.revision);
                         let value = page.entries.into_iter().next().map(|row| row.value);
@@ -738,12 +743,13 @@ impl Tab {
                 self.session.names_refresh = true;
                 self.load_annotation();
             }
-            Ok(()) => self
-                .state
-                .activity
-                .log(format!("Saved annotations at 0x{address:x}")),
-            Err(error) => self.state.activity.error(format!(
-                "Could not save annotations at 0x{address:x} ({error})"
+            Ok(()) => self.state.activity.log(tr_format!(
+                "Saved annotations at 0x{address:x}",
+                "Аннотации по адресу 0x{address:x} сохранены"
+            )),
+            Err(error) => self.state.activity.error(tr_format!(
+                "Could not save annotations at 0x{address:x} ({error})",
+                "Не удалось сохранить аннотации по адресу 0x{address:x} ({error})"
             )),
         }
     }
@@ -937,8 +943,8 @@ impl Tab {
         let Some(change) = change else {
             self.annotate.queued.clear();
             let notice = match direction {
-                Direction::Undo => "Nothing to undo",
-                Direction::Redo => "Nothing to redo",
+                Direction::Undo => tr!("Nothing to undo", "Нечего отменять"),
+                Direction::Redo => tr!("Nothing to redo", "Нечего повторять"),
             };
             widgets::flash(ctx, notice);
             return;
@@ -981,9 +987,13 @@ impl Tab {
                 // the views read the entry as it is now.
                 self.annotate.queued.clear();
                 let verb = verb.to_lowercase();
-                widgets::flash(ctx, format!("Cannot {verb}: {reason}"));
-                self.state.activity.log(format!(
+                widgets::flash(
+                    ctx,
+                    tr_format!("Cannot {verb}: {reason}", "Невозможно {verb} ({reason})"),
+                );
+                self.state.activity.log(tr_format!(
                     "Cannot {verb} ({}): {reason}. Nothing was changed.",
+                    "Невозможно {verb} ({}) по причине «{reason}». Изменений нет.",
                     change.label
                 ));
                 if self.binary_id() == Some(change.binary_id.as_str()) {
@@ -992,10 +1002,18 @@ impl Tab {
             }
             Err(message) => {
                 self.annotate.queued.clear();
-                widgets::flash(ctx, format!("{verb} failed: {message}"));
-                self.state
-                    .activity
-                    .log(format!("{verb} failed ({}): {message}", change.label));
+                widgets::flash(
+                    ctx,
+                    tr_format!(
+                        "{verb} failed: {message}",
+                        "Сбой команды «{verb}» ({message})"
+                    ),
+                );
+                self.state.activity.log(tr_format!(
+                    "{verb} failed ({}): {message}",
+                    "Сбой команды «{verb}» для {} ({message})",
+                    change.label
+                ));
                 self.annotate
                     .types
                     .notes_put_back(&change.binary_id, direction);
@@ -1117,20 +1135,36 @@ pub(super) fn annotation_edits(
 fn editor_title(target: &AnnotationTarget, fields: EditorFields, prefill: &Prefill) -> String {
     match (target, fields) {
         (AnnotationTarget::Function(_), EditorFields::Both) => {
-            format!("Annotate {}", prefill.name)
+            tr_format!("Annotate {}", "Аннотация для {}", prefill.name)
         }
         (AnnotationTarget::Function(_), EditorFields::Comment) => {
-            format!("Comment on {}", prefill.name)
+            tr_format!("Comment on {}", "Комментарий к {}", prefill.name)
         }
         (AnnotationTarget::Function(_), EditorFields::Name) => {
-            format!("Rename Function {}", prefill.name)
+            tr_format!(
+                "Rename Function {}",
+                "Переименовать функцию {}",
+                prefill.name
+            )
         }
-        (AnnotationTarget::Local { name, .. }, _) => format!("Rename Local {name}"),
+        (AnnotationTarget::Local { name, .. }, _) => tr_format!(
+            "Rename Local {name}",
+            "Переименовать локальную переменную {name}"
+        ),
         (AnnotationTarget::Global(address), _) => {
-            format!("Rename {} at {}", prefill.name, text::addr(*address))
+            tr_format!(
+                "Rename {} at {}",
+                "Переименовать {} по адресу {}",
+                prefill.name,
+                text::addr(*address)
+            )
         }
         (AnnotationTarget::AddressComment(address), _) => {
-            format!("Comment at {}", text::addr(*address))
+            tr_format!(
+                "Comment at {}",
+                "Комментарий по адресу {}",
+                text::addr(*address)
+            )
         }
     }
 }
@@ -1139,24 +1173,42 @@ fn editor_title(target: &AnnotationTarget, fields: EditorFields, prefill: &Prefi
 fn saved_notice(save: &AnnotationSave) -> String {
     let name = |rename: &str| {
         if rename.is_empty() || rename == save.start.generated {
-            format!("Restored {}", save.start.generated)
+            tr_format!("Restored {}", "Восстановлено {}", save.start.generated)
         } else {
-            format!("Renamed {} to {rename}", save.start.name)
+            tr_format!(
+                "Renamed {} to {rename}",
+                "Имя {} изменено на {rename}",
+                save.start.name
+            )
         }
     };
     match (&save.rename, &save.comment) {
         (Some(rename), None) if save.start.generated.is_empty() && rename.is_empty() => {
-            format!("Removed the name of {}", save.start.name)
+            tr_format!("Removed the name of {}", "Удалено имя {}", save.start.name)
         }
         (Some(rename), None) => name(rename),
-        (None, Some(comment)) if comment.is_empty() => "Comment removed".to_owned(),
+        (None, Some(comment)) if comment.is_empty() => {
+            tr!("Comment removed", "Комментарий удалён").to_owned()
+        }
         (None, Some(_)) => match &save.target {
             AnnotationTarget::AddressComment(address) => {
-                format!("Comment saved at {}", text::addr(*address))
+                tr_format!(
+                    "Comment saved at {}",
+                    "Сохранён комментарий по адресу {}",
+                    text::addr(*address)
+                )
             }
-            _ => format!("Comment saved on {}", save.start.name),
+            _ => tr_format!(
+                "Comment saved on {}",
+                "Сохранён комментарий к {}",
+                save.start.name
+            ),
         },
-        _ => format!("Saved annotations of {}", save.start.name),
+        _ => tr_format!(
+            "Saved annotations of {}",
+            "Сохранены аннотации для {}",
+            save.start.name
+        ),
     }
 }
 

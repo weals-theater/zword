@@ -160,7 +160,7 @@ impl Tab {
                     ctx.request_repaint_after(RECHECK);
                     return;
                 }
-                "zword-mcp disconnected".to_owned()
+                tr!("zword-mcp disconnected", "Связь с zword-mcp потеряна").to_owned()
             }
         };
         let activity = &mut self.state.activity;
@@ -206,8 +206,9 @@ impl Tab {
                 .find(|line| line.contains("local session"))
         });
         let no_session = no_session_reason(said.as_deref());
-        self.state.activity.log(format!(
+        self.state.activity.log(tr_format!(
             "warning: This window has no agent session: {}",
+            "Внимание! В этом окне нет сеанса агента ({})",
             no_session.reason
         ));
         self.health.no_session = Some(no_session);

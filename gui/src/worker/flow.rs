@@ -141,24 +141,24 @@ impl FlowKind {
     /// The Kind cell: sentence case.
     pub fn label(&self) -> String {
         match self {
-            FlowKind::Constant => "Constant".into(),
-            FlowKind::Parameter(0) => "Parameter".into(),
-            FlowKind::Parameter(n) => format!("Parameter {n}"),
-            FlowKind::EntryRegister => "Entry register".into(),
-            FlowKind::CallResult => "Call result".into(),
-            FlowKind::Load => "Load".into(),
-            FlowKind::StackAddress => "Stack address".into(),
-            FlowKind::Unknown => "Unknown".into(),
-            FlowKind::CallArgument(0) => "Argument".into(),
-            FlowKind::CallArgument(n) => format!("Argument {n}"),
-            FlowKind::CallTarget => "Call target".into(),
-            FlowKind::StoreValue => "Stored".into(),
-            FlowKind::StoreAddress => "Store address".into(),
-            FlowKind::LoadAddress => "Load address".into(),
-            FlowKind::Compare => "Compare".into(),
-            FlowKind::BranchCondition => "Branch".into(),
-            FlowKind::Return => "Return".into(),
-            FlowKind::CallSite => "Call site".into(),
+            FlowKind::Constant => tr!("Constant", "Константа").into(),
+            FlowKind::Parameter(0) => tr!("Parameter", "Параметр").into(),
+            FlowKind::Parameter(n) => tr_format!("Parameter {n}", "Параметр {n}"),
+            FlowKind::EntryRegister => tr!("Entry register", "Входной регистр").into(),
+            FlowKind::CallResult => tr!("Call result", "Результат вызова").into(),
+            FlowKind::Load => tr!("Load", "Чтение").into(),
+            FlowKind::StackAddress => tr!("Stack address", "Адрес в стеке").into(),
+            FlowKind::Unknown => tr!("Unknown", "Неизвестно").into(),
+            FlowKind::CallArgument(0) => tr!("Argument", "Аргумент").into(),
+            FlowKind::CallArgument(n) => tr_format!("Argument {n}", "Аргумент {n}"),
+            FlowKind::CallTarget => tr!("Call target", "Цель вызова").into(),
+            FlowKind::StoreValue => tr!("Stored", "Запись").into(),
+            FlowKind::StoreAddress => tr!("Store address", "Адрес записи").into(),
+            FlowKind::LoadAddress => tr!("Load address", "Адрес чтения").into(),
+            FlowKind::Compare => tr!("Compare", "Сравнение").into(),
+            FlowKind::BranchCondition => tr!("Branch", "Ветвление").into(),
+            FlowKind::Return => tr!("Return", "Возврат").into(),
+            FlowKind::CallSite => tr!("Call site", "Место вызова").into(),
             FlowKind::Other(kind) => crate::theme::text::sentence_case(&kind.replace('_', " ")),
         }
     }
@@ -166,25 +166,69 @@ impl FlowKind {
     /// What the kind means, for the Kind cell's hover.
     pub fn describe(&self) -> &'static str {
         match self {
-            FlowKind::Constant => "A constant the code builds (inferred)",
+            FlowKind::Constant => tr!(
+                "A constant the code builds (inferred)",
+                "Предположительно константа, вычисляемая в коде"
+            ),
             FlowKind::Parameter(_) => {
-                "A parameter of the function: its callers pass it (inferred from the calling convention)"
+                tr!(
+                    "A parameter of the function: its callers pass it (inferred from the calling convention)",
+                    "Вероятный параметр функции по соглашению о вызовах"
+                )
             }
-            FlowKind::EntryRegister => "A register as the function was entered (inferred)",
-            FlowKind::CallResult => "The result of a call (inferred)",
-            FlowKind::Load => "A value read from memory that was not followed further (inferred)",
-            FlowKind::StackAddress => "An address in the function's stack frame (inferred)",
-            FlowKind::Unknown => "Zword could not trace the value further",
-            FlowKind::CallArgument(_) => "Passed to a call (inferred)",
-            FlowKind::CallTarget => "Called through (inferred)",
-            FlowKind::StoreValue => "Stored to memory; not followed further (inferred)",
-            FlowKind::StoreAddress => "Used as the address of a store (inferred)",
-            FlowKind::LoadAddress => "Used as the address of a load (inferred)",
-            FlowKind::Compare => "Compared (inferred)",
-            FlowKind::BranchCondition => "Decides a branch (inferred)",
-            FlowKind::Return => "Returned (inferred)",
-            FlowKind::CallSite => "A direct call that passes the argument (inferred)",
-            FlowKind::Other(_) => "As the engine names it (inferred)",
+            FlowKind::EntryRegister => tr!(
+                "A register as the function was entered (inferred)",
+                "Предполагаемое значение регистра на входе в функцию"
+            ),
+            FlowKind::CallResult => tr!(
+                "The result of a call (inferred)",
+                "Вероятный результат вызова"
+            ),
+            FlowKind::Load => tr!(
+                "A value read from memory that was not followed further (inferred)",
+                "Вероятно, значение прочитано из памяти. Далее не отслеживалось"
+            ),
+            FlowKind::StackAddress => tr!(
+                "An address in the function's stack frame (inferred)",
+                "Вероятный адрес в кадре стека функции"
+            ),
+            FlowKind::Unknown => tr!(
+                "Zword could not trace the value further",
+                "Zword не удалось проследить значение дальше"
+            ),
+            FlowKind::CallArgument(_) => {
+                tr!("Passed to a call (inferred)", "Вероятно, передано в вызов")
+            }
+            FlowKind::CallTarget => tr!(
+                "Called through (inferred)",
+                "Вероятно, вызов через указатель"
+            ),
+            FlowKind::StoreValue => tr!(
+                "Stored to memory; not followed further (inferred)",
+                "Вероятно, сохранено в памяти. Далее не отслеживалось"
+            ),
+            FlowKind::StoreAddress => tr!(
+                "Used as the address of a store (inferred)",
+                "Вероятно, использовано как адрес записи"
+            ),
+            FlowKind::LoadAddress => tr!(
+                "Used as the address of a load (inferred)",
+                "Вероятно, использовано как адрес чтения"
+            ),
+            FlowKind::Compare => tr!("Compared (inferred)", "Вероятно, использовано в сравнении"),
+            FlowKind::BranchCondition => tr!(
+                "Decides a branch (inferred)",
+                "Вероятно, определяет выбор ветви"
+            ),
+            FlowKind::Return => tr!("Returned (inferred)", "Вероятно, возвращено функцией"),
+            FlowKind::CallSite => tr!(
+                "A direct call that passes the argument (inferred)",
+                "Вероятный прямой вызов с передачей аргумента"
+            ),
+            FlowKind::Other(_) => tr!(
+                "As the engine names it (inferred)",
+                "По предположению движка"
+            ),
         }
     }
 
@@ -223,7 +267,7 @@ impl FlowRow {
     pub fn kind_label(&self) -> String {
         self.kind
             .as_ref()
-            .map_or_else(|| "Value".into(), FlowKind::label)
+            .map_or_else(|| tr!("Value", "Значение").into(), FlowKind::label)
     }
 }
 
@@ -306,14 +350,17 @@ fn source_value(source: &Value) -> String {
             .to_owned(),
         "call_result" => match callee_name(&source["callee"]) {
             Some(callee) => format!("{callee}()"),
-            None => "a call".into(),
+            None => tr!("a call", "вызов").into(),
         },
         "load" | "stack_address" => source["address"]
             .as_str()
             .or_else(|| source["expression"].as_str())
             .map(|address| format!("[{address}]"))
             .unwrap_or_default(),
-        "unknown" => source["reason"].as_str().unwrap_or("not traced").to_owned(),
+        "unknown" => source["reason"]
+            .as_str()
+            .unwrap_or(tr!("not traced", "не отслежено"))
+            .to_owned(),
         _ => source["value"]
             .as_str()
             .or_else(|| source["address"].as_str())
@@ -343,11 +390,15 @@ fn source_row(source: &Value, function: Option<u64>) -> FlowRow {
     );
     let mut notes = Vec::new();
     if let Some(why) = source["not_followed_because"].as_str() {
-        notes.push(format!("Not followed: {why}"));
+        notes.push(tr_format!("Not followed: {why}", "Не отслежено ({why})"));
     }
     let via = strings(&source["via"]);
     if !via.is_empty() {
-        notes.push(format!("Through {}", via.join(", ").replace('_', " ")));
+        notes.push(tr_format!(
+            "Through {}",
+            "Через {}",
+            via.join(", ").replace('_', " ")
+        ));
     }
     FlowRow {
         kind: Some(kind),
@@ -382,11 +433,17 @@ fn use_row(item: &Value, function: Option<u64>) -> FlowRow {
     };
     let mut notes = Vec::new();
     if item["derived"].as_bool() == Some(true) {
-        notes.push("A value computed from the one asked about".to_owned());
+        notes.push(
+            tr!(
+                "A value computed from the one asked about",
+                "Значение, полученное из выбранного"
+            )
+            .to_owned(),
+        );
     }
     if item["recovered"].as_bool() == Some(false) {
         notes.push(
-            "The register holds the value at the call, but the call's recovered arguments do not include it"
+            tr!("The register holds the value at the call, but the call's recovered arguments do not include it", "В момент вызова регистр содержит значение, но его нет среди восстановленных аргументов")
                 .to_owned(),
         );
     }
@@ -438,13 +495,17 @@ fn call_site_row(site: &Value) -> FlowRow {
         })
         .collect();
     if let Some(place) = site["place"].as_str() {
-        notes.insert(0, format!("Passed in {place}"));
+        notes.insert(0, tr_format!("Passed in {place}", "Передано в {place}"));
     }
     notes.extend(strings(&site["notes"]));
     let via = site["via"].as_str().filter(|via| *via != "call");
     FlowRow {
         kind: Some(match via {
-            Some(via) => FlowKind::Other(format!("call site ({})", via.replace('_', " "))),
+            Some(via) => FlowKind::Other(tr_format!(
+                "call site ({})",
+                "место вызова ({})",
+                via.replace('_', " ")
+            )),
             None => FlowKind::CallSite,
         }),
         site: call,
@@ -575,7 +636,12 @@ impl Defined {
             address,
             defined,
             refused: refused.or_else(|| {
-                (!defined).then(|| tools::reply_message(reply, "The start was not saved."))
+                (!defined).then(|| {
+                    tools::reply_message(
+                        reply,
+                        tr!("The start was not saved.", "Начало функции не сохранено."),
+                    )
+                })
             }),
             inside: entry
                 .and_then(|entry| tools::parse_address(&entry["inside_function"]["start"])),

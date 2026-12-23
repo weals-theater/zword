@@ -28,7 +28,7 @@ impl PaletteCommand {
         let toggle = self
             .checked
             .is_some()
-            .then(|| format!("Toggle {}", self.label));
+            .then(|| tr_format!("Toggle {}", "Переключить {}", self.label));
         [Some(self.label.clone()), toggle]
     }
 }

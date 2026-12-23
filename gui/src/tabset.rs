@@ -79,13 +79,13 @@ impl Groups {
         while self
             .list
             .iter()
-            .any(|group| group.name == format!("Group {n}"))
+            .any(|group| group.name == tr_format!("Group {n}", "Группа {n}"))
         {
             n += 1;
         }
         self.list.push(Group {
             id: self.next,
-            name: format!("Group {n}"),
+            name: tr_format!("Group {n}", "Группа {n}"),
             color,
             collapsed: false,
         });
@@ -286,14 +286,14 @@ impl TagColor {
 
     pub fn label(self) -> &'static str {
         match self {
-            TagColor::Red => "Red",
-            TagColor::Orange => "Orange",
-            TagColor::Yellow => "Yellow",
-            TagColor::Green => "Green",
-            TagColor::Teal => "Teal",
-            TagColor::Blue => "Blue",
-            TagColor::Purple => "Purple",
-            TagColor::Gray => "Gray",
+            TagColor::Red => tr!("Red", "Красный"),
+            TagColor::Orange => tr!("Orange", "Оранжевый"),
+            TagColor::Yellow => tr!("Yellow", "Жёлтый"),
+            TagColor::Green => tr!("Green", "Зелёный"),
+            TagColor::Teal => tr!("Teal", "Бирюзовый"),
+            TagColor::Blue => tr!("Blue", "Синий"),
+            TagColor::Purple => tr!("Purple", "Фиолетовый"),
+            TagColor::Gray => tr!("Gray", "Серый"),
         }
     }
 

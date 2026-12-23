@@ -273,8 +273,9 @@ impl Tab {
                 }
                 Some(Err(message)) if !self.details.authors.failed => {
                     self.details.authors.failed = true;
-                    self.state.activity.log(format!(
-                        "Who renamed the functions was not read ({message})"
+                    self.state.activity.log(tr_format!(
+                        "Who renamed the functions was not read ({message})",
+                        "Не удалось узнать, кто переименовал функции ({message})"
                     ));
                 }
                 _ => {}

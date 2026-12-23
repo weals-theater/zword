@@ -547,7 +547,11 @@ impl Tab {
     fn tab_name(&self) -> String {
         if let Some(waiting) = &self.waiting_session {
             return waiting.label.clone().unwrap_or_else(|| {
-                format!("Session {}", waiting.id.get(..8).unwrap_or(&waiting.id))
+                tr_format!(
+                    "Session {}",
+                    "Сеанс {}",
+                    waiting.id.get(..8).unwrap_or(&waiting.id)
+                )
             });
         }
         if self.session.attached
@@ -564,7 +568,7 @@ impl Tab {
                 path.display().to_string()
             }
             Some(path) => file_label(path),
-            None => "New tab".into(),
+            None => tr!("New tab", "Новая вкладка").into(),
         }
     }
 
@@ -719,9 +723,10 @@ impl Tab {
     pub fn take_outbound(&mut self) -> Option<(String, Navigation)> {
         let navigation = self.session.outbound.take()?;
         let Some(session) = self.session.id.clone() else {
-            self.state
-                .activity
-                .error("An agent asked to show another artifact, but this tab has no session.");
+            self.state.activity.error(tr!(
+                "An agent asked to show another artifact, but this tab has no session.",
+                "Агент запросил другой объект, но вкладка не подключена к сеансу."
+            ));
             return None;
         };
         Some((session, navigation))
@@ -790,7 +795,13 @@ pub fn parse_hex_address(input: &str) -> Result<u64, String> {
         .strip_prefix("0x")
         .or_else(|| input.strip_prefix("0X"))
         .unwrap_or(input);
-    u64::from_str_radix(digits, 16).map_err(|_| "Enter a hexadecimal address.".into())
+    u64::from_str_radix(digits, 16).map_err(|_| {
+        tr!(
+            "Enter a hexadecimal address.",
+            "Введите шестнадцатеричный адрес."
+        )
+        .into()
+    })
 }
 
 fn function_entry(view: &FunctionView) -> u64 {

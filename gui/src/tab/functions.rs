@@ -62,13 +62,13 @@ impl Tab {
                 Ok(results) => {
                     binary.replace_stored_status(results.rows);
                     if results.cut {
-                        self.state.activity.log("Stored function statuses reached the page limit. Some rows may be blank.");
+                        self.state.activity.log(tr!("Stored function statuses reached the page limit. Some rows may be blank.", "Достигнут лимит страниц статусов функций. Некоторые строки могут быть пустыми."));
                     }
                 }
-                Err(error) => self
-                    .state
-                    .activity
-                    .log(format!("Stored function statuses unavailable. {error}")),
+                Err(error) => self.state.activity.log(tr_format!(
+                    "Stored function statuses unavailable. {error}",
+                    "Сохранённые статусы функций недоступны. {error}"
+                )),
             }
         }
         if stored.requested
@@ -127,7 +127,11 @@ fn read_statuses(
         }
     };
     if !valid_binary_id(&sweep) {
-        return Err("Invalid stored sweep ID.".into());
+        return Err(tr!(
+            "Invalid stored sweep ID.",
+            "Неверный идентификатор анализа."
+        )
+        .into());
     }
     let mut offset = 0;
     for _ in 0..MAX_PAGES {
@@ -139,21 +143,37 @@ fn read_statuses(
             }),
         )?;
         if reply["binary_id"] != id || reply["sweep_id"] != sweep || reply["offset"] != offset {
-            return Err("Unexpected stored sweep page.".into());
+            return Err(tr!(
+                "Unexpected stored sweep page.",
+                "Неожиданная страница результатов анализа."
+            )
+            .into());
         }
         let entries = reply["entries"]
             .as_array()
             .filter(|rows| rows.len() <= PAGE_SIZE)
-            .ok_or("Invalid stored sweep rows.")?;
+            .ok_or(tr!(
+                "Invalid stored sweep rows.",
+                "Неверные строки результатов анализа."
+            ))?;
         for row in entries {
-            let result = row.get("result").ok_or("Missing sweep result.")?;
+            let result = row.get("result").ok_or(tr!(
+                "Missing sweep result.",
+                "Отсутствует результат анализа."
+            ))?;
             if result.is_null() {
                 continue; // Pending.
             }
-            let address =
-                parse_address(&result["address"]).ok_or("Invalid stored function address.")?;
+            let address = parse_address(&result["address"]).ok_or(tr!(
+                "Invalid stored function address.",
+                "Некорректный адрес сохранённой функции."
+            ))?;
             if parse_address(&row["candidate"]["address"]) != Some(address) {
-                return Err("Stored result belongs to a different function.".into());
+                return Err(tr!(
+                    "Stored result belongs to a different function.",
+                    "Сохранённый результат относится к другой функции."
+                )
+                .into());
             }
             // A legacy sweep can be partial even with complete pseudocode
             // when its graph has gaps. Keep the stored result status.
@@ -163,7 +183,11 @@ fn read_statuses(
                 Status::Complete | Status::Partial | Status::Unsupported | Status::Failed
             ) || results.rows.insert(address, status).is_some()
             {
-                return Err("Invalid or duplicate stored function status.".into());
+                return Err(tr!(
+                    "Invalid or duplicate stored function status.",
+                    "Недопустимый или повторяющийся статус сохранённой функции."
+                )
+                .into());
             }
         }
         if reply["next_offset"].is_null() {
@@ -171,7 +195,11 @@ fn read_statuses(
         }
         offset += entries.len();
         if entries.is_empty() || reply["next_offset"] != offset {
-            return Err("Invalid stored sweep continuation.".into());
+            return Err(tr!(
+                "Invalid stored sweep continuation.",
+                "Не удалось продолжить чтение сохранённого анализа."
+            )
+            .into());
         }
     }
     results.cut = true;

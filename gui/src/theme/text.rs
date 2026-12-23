@@ -195,14 +195,20 @@ pub fn addr(addr: u64) -> String {
 
 /// A file offset: "off 0x…".
 pub fn offset(offset: u64) -> String {
-    format!("off 0x{offset:x}")
+    tr_format!("off 0x{offset:x}", "смещ. 0x{offset:x}")
 }
 
 // ---- Counts and progress ---------------------------------------------------
 
 /// "1 tab", "2 tabs", "0 tabs".
 pub fn counted(n: usize, one: &str, many: &str) -> String {
-    format!("{} {}", grouped(n as u64), if n == 1 { one } else { many })
+    let original = if n == 1 { one } else { many };
+    let noun = if crate::i18n::russian() {
+        crate::i18n::counted_noun(n, one).unwrap_or(original)
+    } else {
+        original
+    };
+    format!("{} {noun}", grouped(n as u64))
 }
 
 /// Thousands separated with a thin comma: 13193 -> "13,193".
@@ -211,7 +217,7 @@ pub fn grouped(n: u64) -> String {
     let mut out = String::with_capacity(digits.len() + digits.len() / 3);
     for (index, c) in digits.chars().enumerate() {
         if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            out.push(',');
+            out.push(tr!(',', '\u{202f}'));
         }
         out.push(c);
     }
@@ -221,7 +227,12 @@ pub fn grouped(n: u64) -> String {
 /// Progress through a known or unknown total: "64 of 223", "64".
 pub fn progress(done: usize, total: Option<usize>) -> String {
     match total {
-        Some(total) => format!("{} of {}", grouped(done as u64), grouped(total as u64)),
+        Some(total) => tr_format!(
+            "{} of {}",
+            "{} из {}",
+            grouped(done as u64),
+            grouped(total as u64)
+        ),
         None => grouped(done as u64),
     }
 }

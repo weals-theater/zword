@@ -277,7 +277,14 @@ impl Tab {
     pub(super) fn hex_panel(&mut self, ui: &mut Ui) -> Option<inspection::Action> {
         self.hex_sync(ui.ctx());
         let Some((_, source)) = self.hex.source.clone() else {
-            widgets::empty_state(ui, "Open a binary to see its bytes.", None);
+            widgets::empty_state(
+                ui,
+                tr!(
+                    "Open a binary to see its bytes.",
+                    "Откройте файл для просмотра байтов."
+                ),
+                None,
+            );
             return None;
         };
         let file = matches!(source, HexSource::File(_));
@@ -308,14 +315,15 @@ impl Tab {
             .layout
             .as_ref()
             .and_then(|layout| layout.as_ref().ok());
-        let mut meta = vec!["Observed".to_owned()];
+        let mut meta = vec![tr!("Observed", "Из файла").to_owned()];
         if file {
-            meta.push("file offsets".into());
+            meta.push(tr!("file offsets", "смещения в файле").into());
         }
         if let (Some(range), Some(layout)) = (selected, layout) {
             if layout.space == Space::Address {
-                meta.push(format!(
+                meta.push(tr_format!(
                     "{} at {}",
+                    "{} по адресу {}",
                     text::counted(range.length, "byte", "bytes"),
                     text::addr(range.address)
                 ));
@@ -332,15 +340,15 @@ impl Tab {
                 egui::TextEdit::singleline(&mut self.hex.go_to)
                     .font(egui::TextStyle::Monospace)
                     .desired_width(tokens::S6 * 9.0)
-                    .hint_text("Go to…"),
+                    .hint_text(tr!("Go to…", "Перейти…")),
             );
             submit = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             edit
         });
         let edit = edit.on_hover_text(if file {
-            "A file offset in hex. Enter goes there."
+            tr!("A file offset in hex. Enter goes there.", "Введите смещение в файле в шестнадцатеричном виде и нажмите Enter.")
         } else {
-            "An address in hex, or off and a file offset (off 0x1c000). Enter goes there."
+            tr!("An address in hex, or off and a file offset (off 0x1c000). Enter goes there.", "Введите адрес или смещение в файле (off 0x1c000) в шестнадцатеричном виде и нажмите Enter.")
         });
         if edit.changed() {
             self.hex.go_to_error = None;
@@ -348,7 +356,11 @@ impl Tab {
         if submit {
             let target = dump::parse_target(&self.hex.go_to).and_then(|target| match layout {
                 Some(layout) => layout.resolve(target),
-                None => Err("The segments are still being read.".into()),
+                None => Err(tr!(
+                    "The segments are still being read.",
+                    "Чтение сегментов ещё не закончено."
+                )
+                .into()),
             });
             match target {
                 Ok(address) => {
@@ -374,7 +386,10 @@ impl Tab {
             None => {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label(text::caption("Reading the segment table…"));
+                    ui.label(text::caption(tr!(
+                        "Reading the segment table…",
+                        "Чтение таблицы сегментов…"
+                    )));
                 });
                 return;
             }
@@ -384,7 +399,10 @@ impl Tab {
                 if let Some(detail) = &error.detail {
                     shown.on_hover_text(detail);
                 }
-                if ui.add(widgets::small_action("Retry")).clicked() {
+                if ui
+                    .add(widgets::small_action(tr!("Retry", "Повторить")))
+                    .clicked()
+                {
                     self.hex.layout = None;
                 }
                 return;
@@ -401,8 +419,9 @@ impl Tab {
             let mut retry = false;
             ui.horizontal(|ui| {
                 let line = ui.label(
-                    text::caption(format!(
+                    text::caption(tr_format!(
                         "{} Some bytes could not be read: {}",
+                        "{} Не удалось прочитать часть байтов из-за ошибки {}",
                         text::BAD_GLYPH,
                         error.message
                     ))
@@ -411,7 +430,9 @@ impl Tab {
                 if let Some(detail) = &error.detail {
                     line.on_hover_text(detail);
                 }
-                retry = ui.add(widgets::small_action("Retry")).clicked();
+                retry = ui
+                    .add(widgets::small_action(tr!("Retry", "Повторить")))
+                    .clicked();
             });
             if retry {
                 self.hex.cache.retry_failed();

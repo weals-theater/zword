@@ -86,24 +86,32 @@ fn tone_color(tone: Tone) -> egui::Color32 {
 
 /// A byte count for people: 1 decimal above a KiB.
 pub fn size_label(bytes: u64) -> String {
-    const UNITS: [&str; 4] = ["KiB", "MiB", "GiB", "TiB"];
+    let units: [&str; 4] = [
+        tr!("KiB", "КиБ"),
+        tr!("MiB", "МиБ"),
+        tr!("GiB", "ГиБ"),
+        tr!("TiB", "ТиБ"),
+    ];
     if bytes < 1024 {
         return text::counted(bytes as usize, "byte", "bytes");
     }
     let mut value = bytes as f64 / 1024.0;
     let mut unit = 0;
-    while value >= 1024.0 && unit + 1 < UNITS.len() {
+    while value >= 1024.0 && unit + 1 < units.len() {
         value /= 1024.0;
         unit += 1;
     }
-    format!("{value:.1} {}", UNITS[unit])
+    let number = format!("{value:.1}");
+    let number = tr!(number, number.replace('.', ","));
+    format!("{number} {}", units[unit])
 }
 
 /// The line under the summary: how to open a function, with the bound
 /// Quick Open key.
 pub fn hint() -> String {
-    format!(
+    tr_format!(
         "Select a function in the list, or press {} to find one.",
+        "Выберите функцию в списке или нажмите {} для поиска.",
         text::key_hint(shortcuts::QUICK_OPEN)
     )
 }
@@ -180,13 +188,22 @@ pub const VIEW_BYTES_LIMIT: usize = 4096;
 /// file is only read, never run or parsed.
 pub fn read_file_bytes(path: &std::path::Path) -> Result<FileBytes, String> {
     use std::io::Read;
-    let file =
-        std::fs::File::open(path).map_err(|error| format!("Could not read the file: {error}"))?;
+    let file = std::fs::File::open(path).map_err(|error| {
+        tr_format!(
+            "Could not read the file: {error}",
+            "Не удалось прочитать файл. {error}"
+        )
+    })?;
     let total = file.metadata().map(|meta| meta.len()).unwrap_or_default();
     let mut bytes = Vec::with_capacity(VIEW_BYTES_LIMIT);
     file.take(VIEW_BYTES_LIMIT as u64)
         .read_to_end(&mut bytes)
-        .map_err(|error| format!("Could not read the file: {error}"))?;
+        .map_err(|error| {
+            tr_format!(
+                "Could not read the file: {error}",
+                "Не удалось прочитать файл. {error}"
+            )
+        })?;
     Ok(FileBytes { bytes, total })
 }
 
@@ -246,21 +263,25 @@ const CLOSE_TAB_KEY: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND
 pub fn failure_reason(raw: &str) -> String {
     let lower = raw.to_lowercase();
     if lower.contains("input is empty") || lower.contains("(0 bytes)") {
-        return "The file is empty.".to_owned();
+        return tr!("The file is empty.", "Файл пуст.").to_owned();
     }
     if lower.contains("unrecognized input format") || lower.contains("unsupported format") {
-        return "Zword does not recognize this file's format. It reads ELF, PE, Mach-O, COFF, \
-                WebAssembly, JVM and DEX files and their containers."
+        return tr!("Zword does not recognize this file's format. It reads ELF, PE, Mach-O, COFF, \
+                WebAssembly, JVM and DEX files and their containers.", "Zword не распознал формат файла. Поддерживаются ELF, PE, Mach-O, COFF, WebAssembly, JVM, DEX и их контейнеры.")
             .to_owned();
     }
     if lower.contains("extends beyond the file")
         || lower.contains("truncated")
         || lower.contains("unexpected end")
     {
-        return "The file is cut short: its headers describe data past its end.".to_owned();
+        return tr!(
+            "The file is cut short: its headers describe data past its end.",
+            "Файл обрезан. В заголовках указаны данные за его пределами."
+        )
+        .to_owned();
     }
     if lower.contains("could not be opened") || lower.contains("no such file") {
-        return "The file could not be opened.".to_owned();
+        return tr!("The file could not be opened.", "Не удалось открыть файл.").to_owned();
     }
     // Otherwise the engine's first sentence, without tool prefixes.
     let mut message = text::error_text(raw).message;
@@ -276,7 +297,11 @@ pub fn failure_reason(raw: &str) -> String {
         .trim_end();
     let mut sentence = first.trim_end_matches('.').to_owned();
     if sentence.is_empty() {
-        sentence = "The engine could not analyze this file".to_owned();
+        sentence = tr!(
+            "The engine could not analyze this file",
+            "Движок не смог проанализировать файл"
+        )
+        .to_owned();
     }
     sentence.push('.');
     sentence
@@ -291,14 +316,18 @@ pub fn failure(ui: &mut Ui, failure: &Failure) -> Option<FailureAction> {
         ui.horizontal(|ui| {
             ui.label(text::header(text::BAD_GLYPH).color(DARK.bad));
             ui.add(
-                egui::Label::new(text::header(format!("Cannot analyze {}", failure.file)))
-                    .truncate(),
+                egui::Label::new(text::header(tr_format!(
+                    "Cannot analyze {}",
+                    "Не удалось проанализировать «{}»",
+                    failure.file
+                )))
+                .truncate(),
             );
         });
         ui.add_space(tokens::S2);
         ui.label(text::ui(failure_reason(failure.raw)));
         ui.add_space(tokens::S2);
-        egui::CollapsingHeader::new(text::subheader("Details"))
+        egui::CollapsingHeader::new(text::subheader(labels::localized(labels::DETAILS)))
             .id_salt("failure_detail")
             .default_open(false)
             .show(ui, |ui| {
@@ -310,9 +339,9 @@ pub fn failure(ui: &mut Ui, failure: &Failure) -> Option<FailureAction> {
             ui.add_space(-ui.spacing().button_padding.x);
             let showing = matches!(failure.bytes, Some(Ok(_)));
             let label = if showing {
-                labels::HIDE_BYTES
+                labels::localized(labels::HIDE_BYTES)
             } else {
-                labels::VIEW_BYTES
+                labels::localized(labels::VIEW_BYTES)
             };
             if widgets::action_with_hint(ui, label, None, failure.bytes_disabled).clicked() {
                 action = Some(if showing {
@@ -321,10 +350,18 @@ pub fn failure(ui: &mut Ui, failure: &Failure) -> Option<FailureAction> {
                     FailureAction::ViewBytes
                 });
             }
-            if widgets::action_with_hint(ui, labels::SHOW_LOG, None, None).clicked() {
+            if widgets::action_with_hint(ui, labels::localized(labels::SHOW_LOG), None, None)
+                .clicked()
+            {
                 action = Some(FailureAction::ShowLog);
             }
-            if widgets::action_with_hint(ui, labels::CLOSE_TAB, Some(CLOSE_TAB_KEY), None).clicked()
+            if widgets::action_with_hint(
+                ui,
+                labels::localized(labels::CLOSE_TAB),
+                Some(CLOSE_TAB_KEY),
+                None,
+            )
+            .clicked()
             {
                 action = Some(FailureAction::CloseTab);
             }
@@ -347,13 +384,18 @@ fn byte_dump(ui: &mut Ui, bytes: &FileBytes) {
     widgets::rule(ui);
     let shown = bytes.bytes.len();
     let caption = if (shown as u64) < bytes.total {
-        format!(
+        tr_format!(
             "First {} of {} · read from the file on disk",
+            "Первые {} из {} · прочитаны с диска",
             text::grouped(shown as u64),
             size_label(bytes.total)
         )
     } else {
-        format!("{} · read from the file on disk", size_label(bytes.total))
+        tr_format!(
+            "{} · read from the file on disk",
+            "{} · прочитано с диска",
+            size_label(bytes.total)
+        )
     };
     ui.label(text::caption(caption));
     let rows = shown.div_ceil(16);

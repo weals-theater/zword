@@ -62,7 +62,7 @@ impl XrefCount {
     /// "3 references (2 read, 1 write)", "None found".
     pub fn label(&self) -> String {
         if self.total == 0 {
-            return "None found".to_owned();
+            return tr!("None found", "Не найдено").to_owned();
         }
         let mut label = text::counted(self.total, "reference", "references");
         if self.more {
@@ -118,7 +118,7 @@ pub fn rows(facts: &GlobalFacts, xrefs: Option<&Result<XrefCount, String>>) -> V
             Err(message) => (text::error_text(message).message, DARK.bad),
         };
         rows.push(FactRow {
-            label: "Xrefs",
+            label: tr!("Xrefs", "Ссылки"),
             value,
             color,
             basis: Some(Basis::Inferred),
@@ -126,7 +126,11 @@ pub fn rows(facts: &GlobalFacts, xrefs: Option<&Result<XrefCount, String>>) -> V
                 Ok(XrefCount {
                     note: Some(note), ..
                 }) => note.clone(),
-                _ => "Sites are observed; that they refer to it is inferred".to_owned(),
+                _ => tr!(
+                    "Sites are observed; that they refer to it is inferred",
+                    "Адреса прочитаны из файла, наличие ссылок определено косвенно"
+                )
+                .to_owned(),
             }),
             code: false,
         });
@@ -149,7 +153,7 @@ pub fn text(
         Some(Ok(facts)) => {
             for row in rows(facts, xrefs) {
                 let basis = match row.basis {
-                    Some(Basis::Inferred) => " (inferred)",
+                    Some(Basis::Inferred) => tr!(" (inferred)", " (предположение)"),
                     _ => "",
                 };
                 tip.push_str(&format!("\n{}: {}{basis}", row.label, row.value));
@@ -158,8 +162,9 @@ pub fn text(
         Some(Err(message)) => {
             tip.push_str(&format!("\n{}", text::error_text(message).message));
         }
-        None => tip.push_str(&format!(
+        None => tip.push_str(&tr_format!(
             "\nReading what the engine knows{}",
+            "\nЗапрос данных у движка{}",
             text::ELLIPSIS
         )),
     }
@@ -186,15 +191,19 @@ pub fn show(
         None => {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label(text::caption(format!(
+                ui.label(text::caption(tr_format!(
                     "Reading what the engine knows{}",
+                    "Запрос данных у движка{}",
                     text::ELLIPSIS
                 )));
             });
         }
         Some(Err(message)) => {
             ui.label(text::caption(text::error_text(message).message).color(DARK.bad));
-            ui.label(text::caption(RETRY_HINT).color(DARK.text_muted));
+            ui.label(
+                text::caption(tr!(RETRY_HINT, "Наведите указатель ещё раз чуть позже"))
+                    .color(DARK.text_muted),
+            );
         }
         Some(Ok(card)) => {
             let rows = rows(&card.facts, Some(&card.xrefs));
@@ -207,7 +216,7 @@ pub fn show(
                 .iter()
                 .map(|row| measure(ui, row.label, fonts::caption()))
                 .fold(0.0, f32::max);
-            let basis = measure(ui, "Observed", fonts::caption());
+            let basis = measure(ui, tr!("Observed", "Из файла"), fonts::caption());
             let room = (CARD_WIDTH - labels - basis - 2.0 * tokens::S5).max(tokens::S6 * 4.0);
             let column = rows
                 .iter()
@@ -233,12 +242,12 @@ pub fn show(
                             ui.add(egui::Label::new(value.color(row.color)).truncate());
                         });
                         match row.basis {
-                            Some(Basis::Observed) => {
-                                ui.label(text::caption("Observed").color(DARK.observed))
-                            }
-                            Some(Basis::Inferred) => {
-                                ui.label(text::caption("Inferred").color(DARK.inferred))
-                            }
+                            Some(Basis::Observed) => ui.label(
+                                text::caption(tr!("Observed", "Из файла")).color(DARK.observed),
+                            ),
+                            Some(Basis::Inferred) => ui.label(
+                                text::caption(tr!("Inferred", "Вывод")).color(DARK.inferred),
+                            ),
                             None => ui.label(""),
                         };
                         ui.end_row();
@@ -246,8 +255,9 @@ pub fn show(
                 });
             if card.facts.status == Status::Partial {
                 ui.label(
-                    text::caption(format!(
+                    text::caption(tr_format!(
                         "{} Partial index: a missing name or reference is not evidence of none.",
+                        "{} Индекс неполный, некоторые имена и ссылки могут отсутствовать.",
                         text::WARN_GLYPH
                     ))
                     .color(DARK.warn),
@@ -517,7 +527,16 @@ pub fn hover(ui: &mut Ui, owner: Owner<'_>, name: &str, address: u64) -> Hovered
     {
         return Hovered::None;
     }
-    show(ui, name, address, card.as_ref(), CODE_HINT);
+    show(
+        ui,
+        name,
+        address,
+        card.as_ref(),
+        tr!(
+            CODE_HINT,
+            "Двойной щелчок — перейти, X — ссылки, Y — задать тип"
+        ),
+    );
     Hovered::Card
 }
 

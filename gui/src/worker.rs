@@ -322,7 +322,13 @@ impl Worker {
         };
         if let Err(error) = start() {
             let failed = failure.lock().unwrap().take().unwrap();
-            failed(self, format!("Could not start {name}: {error}"));
+            failed(
+                self,
+                tr_format!(
+                    "Could not start {name}: {error}",
+                    "Не удалось запустить {name} ({error})"
+                ),
+            );
         }
     }
 
@@ -455,7 +461,11 @@ impl Worker {
             )
             .map_err(|error| error.to_string())?;
         if reply["session_id"].as_str() != Some(session_id) {
-            return Err("The server returned a different session ID.".into());
+            return Err(tr!(
+                "The server returned a different session ID.",
+                "Сервер вернул другой идентификатор сеанса."
+            )
+            .into());
         }
         let binary_id = reply["focus"]["binary_id"]
             .as_str()
@@ -525,7 +535,10 @@ impl Worker {
         if let Some(client) = previous
             && let Err(error) = client.shutdown_in_background()
         {
-            self.emit(Event::Log(format!("could not stop zword-mcp ({error})")));
+            self.emit(Event::Log(tr_format!(
+                "could not stop zword-mcp ({error})",
+                "не удалось остановить zword-mcp ({error})"
+            )));
         }
     }
 
@@ -541,7 +554,10 @@ impl Worker {
         if let Some(client) = previous
             && let Err(error) = client.shutdown()
         {
-            self.emit(Event::Log(format!("could not stop zword-mcp ({error})")));
+            self.emit(Event::Log(tr_format!(
+                "could not stop zword-mcp ({error})",
+                "не удалось остановить zword-mcp ({error})"
+            )));
         }
     }
 
@@ -560,7 +576,11 @@ impl Worker {
         });
         // The engine refuses a store others can read; a new one starts private.
         crate::paths::create_private_dir_if_missing(&settings.store).map_err(|error| {
-            format!("cannot create store {} ({error})", settings.store.display())
+            tr_format!(
+                "cannot create store {} ({error})",
+                "не удалось создать хранилище {} ({error})",
+                settings.store.display()
+            )
         })?;
         let client = Arc::new(McpClient::start_staged_with_session(
             settings.executable.clone(),
@@ -649,7 +669,14 @@ impl Worker {
             let stage = match StagedImport::new(&path, current) {
                 Ok(stage) => stage,
                 Err(error) => {
-                    return fail(&w, format!("Cannot stage {} ({error})", path.display()));
+                    return fail(
+                        &w,
+                        tr_format!(
+                            "Cannot stage {} ({error})",
+                            "Не удалось скопировать {} для импорта ({error})",
+                            path.display()
+                        ),
+                    );
                 }
             };
             let digest = stage.digest();
@@ -657,7 +684,14 @@ impl Worker {
                 if current() {
                     w.emit(Event::WorkspaceChanged { generation });
                 }
-                return fail(&w, "The saved workspace file has changed.".into());
+                return fail(
+                    &w,
+                    tr!(
+                        "The saved workspace file has changed.",
+                        "Сохранённый файл рабочего пространства изменился."
+                    )
+                    .into(),
+                );
             }
             if !current() {
                 return;
@@ -714,7 +748,7 @@ impl Worker {
                 client,
                 "list_functions",
                 request.arguments(),
-                Some("Building function index"),
+                Some(tr!("Building function index", "Построение индекса функций")),
                 current,
             ) {
                 Ok(reply) => reply,
@@ -740,8 +774,9 @@ impl Worker {
             let next = page.next_offset;
             let total = page.total;
             self.emit(Event::Progress {
-                task: format!(
+                task: tr_format!(
                     "Loading functions {loaded}/{}",
+                    "Загрузка функций {loaded}/{}",
                     total.map_or("?".into(), |t| t.to_string())
                 ),
                 fraction: total.map(|t| loaded as f32 / t.max(1) as f32),
@@ -789,7 +824,7 @@ impl Worker {
                 &client,
                 "decompile",
                 request.arguments(),
-                Some("Decompiling"),
+                Some(tr!("Decompiling", "Декомпиляция")),
                 current,
             ) {
                 Ok(reply) => reply,
@@ -849,7 +884,7 @@ impl Worker {
                         &client,
                         "decompile",
                         request.arguments(),
-                        Some("Decompiling"),
+                        Some(tr!("Decompiling", "Декомпиляция")),
                         current,
                     )
                     .and_then(|reply| {
@@ -857,7 +892,10 @@ impl Worker {
                         if !page.status.has_answer() {
                             return Err(tools::reply_message(
                                 &reply,
-                                "Server did not return a valid continuation",
+                                tr!(
+                                    "Server did not return a valid continuation",
+                                    "Сервер вернул некорректное продолжение"
+                                ),
                             ));
                         }
                         check_next_offset(offset, page.next_offset)?;
@@ -875,7 +913,10 @@ impl Worker {
                     Err(message) => {
                         w.emit(Event::DecompilePagingFailed {
                             selection,
-                            message: format!("Pseudocode page {offset} failed to load ({message})"),
+                            message: tr_format!(
+                                "Pseudocode page {offset} failed to load ({message})",
+                                "Ошибка загрузки страницы псевдокода {offset} ({message})"
+                            ),
                         });
                         break;
                     }
@@ -938,7 +979,7 @@ impl Worker {
                 client,
                 "read_pinned_function",
                 request.arguments(),
-                Some("Reading graph"),
+                Some(tr!("Reading graph", "Чтение графа")),
                 || self.selection_is_current(selection),
             ) {
                 Ok(reply) => {
@@ -994,7 +1035,7 @@ impl Worker {
                 client,
                 "instructions_at",
                 request.arguments(),
-                Some("Disassembling"),
+                Some(tr!("Disassembling", "Дизассемблирование")),
                 || self.selection_is_current(selection),
             ) {
                 Ok(reply) => {
@@ -1381,11 +1422,18 @@ impl Worker {
         let timed_out = || {
             self.write_timed_out.store(true, Ordering::Relaxed);
             let detail = match tool {
-                "export_annotations" | "interop_export" => "No export file was written.",
-                _ => "The save outcome is unknown. Check the stored value before retrying.",
+                "export_annotations" | "interop_export" => tr!(
+                    "No export file was written.",
+                    "Файл экспорта не был записан."
+                ),
+                _ => tr!(
+                    "The save outcome is unknown. Check the stored value before retrying.",
+                    "Результат сохранения неизвестен. Проверьте данные перед повторной попыткой."
+                ),
             };
-            format!(
+            tr_format!(
                 "{tool}: the engine did not finish within {} seconds. {detail}",
+                "{tool} · нет ответа движка за {} с. {detail}",
                 WRITE_TIMEOUT.as_secs()
             )
         };
@@ -1418,7 +1466,10 @@ impl Worker {
                     maximum,
                 }) => {
                     if budget_retried {
-                        return Err(format!("{tool}: the larger reply budget still did not fit"));
+                        return Err(tr_format!(
+                            "{tool}: the larger reply budget still did not fit",
+                            "{tool} · ответ не помещается и при увеличенном лимите"
+                        ));
                     }
                     retry_budget(&mut arguments, &reply, offset, required, maximum)
                         .map_err(|error| format!("{tool}: {error}"))?;
@@ -1457,8 +1508,9 @@ impl Worker {
             };
             std::thread::sleep(Duration::from_millis(wait).min(remaining()));
         }
-        Err(format!(
-            "{tool}: still preparing or busy after {MAX_RETRIES} attempts"
+        Err(tr_format!(
+            "{tool}: still preparing or busy after {MAX_RETRIES} attempts",
+            "{tool} · после {MAX_RETRIES} попыток движок всё ещё готовится или занят"
         ))
     }
 }
@@ -1479,21 +1531,51 @@ fn parse_exact_instruction(reply: &Value, address: u64) -> ExactInstructionReply
         .or_else(|| reply.get("rows"))
         .and_then(Value::as_array)
     else {
-        return Failed("The server reply has no instruction list.".into());
+        return Failed(
+            tr!(
+                "The server reply has no instruction list.",
+                "В ответе сервера нет списка инструкций."
+            )
+            .into(),
+        );
     };
     let row = match rows.as_slice() {
         [] => return Missing(tools::reply_message(reply, "")),
         [row] => row,
-        _ => return Failed("The server returned more than one instruction.".into()),
+        _ => {
+            return Failed(
+                tr!(
+                    "The server returned more than one instruction.",
+                    "Сервер вернул больше одной инструкции."
+                )
+                .into(),
+            );
+        }
     };
     let Some(instruction) = Instruction::parse(row) else {
-        return Failed("The instruction has no valid address.".into());
+        return Failed(
+            tr!(
+                "The instruction has no valid address.",
+                "Неверный адрес инструкции."
+            )
+            .into(),
+        );
     };
     if instruction.address != address {
-        return Failed(format!("The server returned 0x{:x}.", instruction.address));
+        return Failed(tr_format!(
+            "The server returned 0x{:x}.",
+            "Сервер вернул 0x{:x}.",
+            instruction.address
+        ));
     }
     if instruction.size == 0 || instruction.bytes.is_empty() || instruction.text.is_empty() {
-        return Failed("The instruction is missing decoded text or original bytes.".into());
+        return Failed(
+            tr!(
+                "The instruction is missing decoded text or original bytes.",
+                "У инструкции отсутствует текст или исходные байты."
+            )
+            .into(),
+        );
     }
     Decoded {
         instruction,
@@ -1508,14 +1590,17 @@ fn panic_message(panic: &(dyn std::any::Any + Send)) -> String {
         .map(|message| (*message).to_owned())
         .or_else(|| panic.downcast_ref::<String>().cloned());
     match said {
-        Some(message) => format!("The read failed: {message}"),
-        None => "The read failed.".into(),
+        Some(message) => tr_format!("The read failed: {message}", "Ошибка чтения ({message})"),
+        None => tr!("The read failed.", "Ошибка чтения.").into(),
     }
 }
 
 fn check_next_offset(offset: usize, next: Option<usize>) -> Result<(), String> {
     if next.is_some_and(|next| next <= offset) {
-        return Err(format!("Page did not advance past offset {offset}"));
+        return Err(tr_format!(
+            "Page did not advance past offset {offset}",
+            "Чтение остановилось на смещении {offset}"
+        ));
     }
     Ok(())
 }

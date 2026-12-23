@@ -161,7 +161,7 @@ pub fn artifact_label(binary_id: &str, facts: Option<&ArtifactFacts>) -> String 
         parts.extend(facts.size.map(crate::views::file_summary::size_label));
     }
     let label = if parts.is_empty() {
-        format!("Artifact {short}")
+        tr_format!("Artifact {short}", "Объект {short}")
     } else {
         parts.push(short.to_owned());
         parts.join(" · ")
@@ -177,14 +177,20 @@ pub fn progress_label(value: &Value) -> Option<String> {
                 .zip(value["pending"].as_u64())
                 .and_then(|(total, pending)| total.checked_sub(pending).map(|done| (done, total)));
             Some(counters.map_or_else(
-                || "Analysis running".into(),
-                |(done, total)| format!("{done} / {total} functions"),
+                || tr!("Analysis running", "Идёт анализ").into(),
+                |(done, total)| {
+                    tr_format!("{done} / {total} functions", "Функции · {done} / {total}")
+                },
             ))
         }
-        "finished" if value["stop_reason"] == "cancelled" => Some("Analysis canceled".into()),
-        "finished" if value["stop_reason"] == "finished" => Some("Analysis complete".into()),
-        "finished" => Some("Analysis paused".into()),
-        "failed" => Some("Analysis failed".into()),
+        "finished" if value["stop_reason"] == "cancelled" => {
+            Some(tr!("Analysis canceled", "Анализ отменён").into())
+        }
+        "finished" if value["stop_reason"] == "finished" => {
+            Some(tr!("Analysis complete", "Анализ завершён").into())
+        }
+        "finished" => Some(tr!("Analysis paused", "Анализ приостановлен").into()),
+        "failed" => Some(tr!("Analysis failed", "Ошибка анализа").into()),
         _ => None,
     }
 }

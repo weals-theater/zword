@@ -185,7 +185,7 @@ impl Layout {
         Self::new(
             Space::FileOffset,
             vec![Region {
-                name: "File".into(),
+                name: tr!("File", "Файл").into(),
                 start: 0,
                 len: total_bytes,
                 mem_len: total_bytes,
@@ -442,8 +442,9 @@ impl PageCache {
         range: ByteRange,
     ) -> Option<Result<HexBytes, String>> {
         let Some(region) = layout.region_of(range.address) else {
-            return Some(Err(format!(
+            return Some(Err(tr_format!(
                 "{} is not in a file-backed segment.",
+                "{} вне сегментов, представленных в файле.",
                 text::addr(range.address)
             )));
         };
@@ -468,8 +469,9 @@ impl PageCache {
             return None;
         };
         if bytes.is_empty() {
-            return Some(Err(format!(
+            return Some(Err(tr_format!(
                 "The file has no bytes at {}.",
+                "В файле нет байтов по адресу {}.",
                 text::addr(range.address)
             )));
         }
@@ -566,10 +568,19 @@ pub fn parse_target(input: &str) -> Result<Target, String> {
     };
     let digits = digits.strip_prefix("0x").unwrap_or(digits);
     if digits.is_empty() {
-        return Err("Enter an address, or off and a file offset.".into());
+        return Err(tr!(
+            "Enter an address, or off and a file offset.",
+            "Введите адрес или off и смещение в файле."
+        )
+        .into());
     }
-    let value = u64::from_str_radix(digits, 16)
-        .map_err(|_| "Enter a hexadecimal address or offset.".to_owned())?;
+    let value = u64::from_str_radix(digits, 16).map_err(|_| {
+        tr!(
+            "Enter a hexadecimal address or offset.",
+            "Введите адрес или смещение в шестнадцатеричном формате."
+        )
+        .to_owned()
+    })?;
     Ok(if offset {
         Target::Offset(value)
     } else {
@@ -583,16 +594,28 @@ impl Layout {
         let address = match (self.space, target) {
             (Space::FileOffset, Target::Address(value) | Target::Offset(value)) => value,
             (Space::Address, Target::Address(address)) => address,
-            (Space::Address, Target::Offset(offset)) => self
-                .address_of_offset(offset)
-                .ok_or_else(|| format!("No segment maps file offset 0x{offset:x}."))?,
+            (Space::Address, Target::Offset(offset)) => {
+                self.address_of_offset(offset).ok_or_else(|| {
+                    tr_format!(
+                        "No segment maps file offset 0x{offset:x}.",
+                        "Смещение 0x{offset:x} не соответствует ни одному сегменту."
+                    )
+                })?
+            }
         };
         if self.region_of(address).is_none() {
             return Err(match self.space {
                 Space::Address => {
-                    format!("{} is not in a file-backed segment.", text::addr(address))
+                    tr_format!(
+                        "{} is not in a file-backed segment.",
+                        "{} вне сегментов, представленных в файле.",
+                        text::addr(address)
+                    )
                 }
-                Space::FileOffset => format!("Offset 0x{address:x} is past the end of the file."),
+                Space::FileOffset => tr_format!(
+                    "Offset 0x{address:x} is past the end of the file.",
+                    "Смещение 0x{address:x} выходит за конец файла."
+                ),
             });
         }
         Ok(address)
@@ -684,7 +707,7 @@ fn column_band(ui: &mut Ui, metrics: &Metrics, scroll_x: f32) {
     let (band, _) = ui.allocate_exact_size(vec2(width, tokens::ROW), Sense::hover());
     ui.painter().rect_filled(band, 0.0, DARK.bg_faint);
     let columns = metrics.columns;
-    let mut cells = vec![("Address".to_owned(), 0, columns.addr_width)];
+    let mut cells = vec![(tr!("Address", "Адрес").to_owned(), 0, columns.addr_width)];
     cells
         .extend((0..COLUMNS as usize).map(|index| (format!("{index:02x}"), columns.hex(index), 2)));
     cells.push(("ASCII".to_owned(), columns.ascii(0), COLUMNS as usize));
@@ -726,8 +749,9 @@ fn region_job(layout: &Layout, region: &Region, metrics: &Metrics) -> LayoutJob 
     }
     meta.push(text::counted(region.len as usize, "byte", "bytes"));
     if region.mem_len > region.len {
-        meta.push(format!(
+        meta.push(tr_format!(
             "{} zero fill",
+            "Заполнение нулями · {}",
             text::counted((region.mem_len - region.len) as usize, "byte", "bytes")
         ));
     }
@@ -1033,7 +1057,14 @@ pub fn hex(
     bytes: Option<&Result<HexBytes, String>>,
 ) -> Option<Action> {
     let Some(range) = range else {
-        widgets::empty_state(ui, "Select an instruction or mapped string.", None);
+        widgets::empty_state(
+            ui,
+            tr!(
+                "Select an instruction or mapped string.",
+                "Выберите инструкцию или строку с адресом."
+            ),
+            None,
+        );
         return None;
     };
     let bytes = match bytes {
@@ -1048,7 +1079,7 @@ pub fn hex(
                 shown.on_hover_text(detail);
             }
             return ui
-                .add(widgets::small_action("Retry"))
+                .add(widgets::small_action(tr!("Retry", "Повторить")))
                 .clicked()
                 .then_some(Action::RetryHex);
         }
@@ -1057,7 +1088,7 @@ pub fn hex(
     let layout = Layout::new(
         Space::Address,
         vec![Region {
-            name: "Bytes".into(),
+            name: tr!("Bytes", "Байты").into(),
             start: bytes.address,
             len: bytes.bytes.len() as u64,
             mem_len: bytes.bytes.len() as u64,
@@ -1084,7 +1115,11 @@ pub fn hex(
     widgets::pane_header(
         ui,
         "Hex",
-        &format!("Observed · {}", text::offset(bytes.file_offset)),
+        &tr_format!(
+            "Observed · {}",
+            "Из файла · {}",
+            text::offset(bytes.file_offset)
+        ),
     );
     let mut memory = DumpMemory::default();
     dump(
@@ -1131,7 +1166,10 @@ impl DataFacts {
         if !status.has_answer() && reply["mapped"].is_null() {
             return Err(reply_message(
                 reply,
-                "The server did not resolve this address.",
+                tr!(
+                    "The server did not resolve this address.",
+                    "Сервер не определил адрес."
+                ),
             ));
         }
         let text = |value: &serde_json::Value| value.as_str().map(str::to_owned);
@@ -1144,18 +1182,24 @@ impl DataFacts {
                     .or_else(|| parse_address(&to["address"]).map(crate::theme::text::addr))
                     .or_else(|| text(&to["text"]).map(|text| format!("\"{text}\"")));
                 Some(match (target, text(&to["kind"])) {
-                    (Some(target), Some(kind)) => format!("Pointer to {kind} {target}"),
-                    (Some(target), None) => format!("Pointer to {target}"),
+                    (Some(target), Some(kind)) => {
+                        tr_format!("Pointer to {kind} {target}", "Указатель на {kind} {target}")
+                    }
+                    (Some(target), None) => {
+                        tr_format!("Pointer to {target}", "Указатель на {target}")
+                    }
                     (None, _) => text(&pointee["raw"])
-                        .map(|raw| format!("Pointer {raw}"))
-                        .unwrap_or_else(|| "Pointer".into()),
+                        .map(|raw| tr_format!("Pointer {raw}", "Указатель {raw}"))
+                        .unwrap_or_else(|| tr!("Pointer", "Указатель").into()),
                 })
             }
-            Some("number") => text(&pointee["hex"]).map(|hex| format!("Number {hex}")),
-            Some("text") | Some("c_string") => {
-                text(&pointee["text"]).map(|text| format!("Text \"{text}\""))
+            Some("number") => {
+                text(&pointee["hex"]).map(|hex| tr_format!("Number {hex}", "Число {hex}"))
             }
-            Some("zero_fill") => Some("Zero fill".into()),
+            Some("text") | Some("c_string") => {
+                text(&pointee["text"]).map(|text| tr_format!("Text \"{text}\"", "Текст «{text}»"))
+            }
+            Some("zero_fill") => Some(tr!("Zero fill", "Заполнение нулями").into()),
             Some(other) => Some(crate::theme::text::sentence_case(&other.replace('_', " "))),
             None => None,
         };
@@ -1234,14 +1278,17 @@ impl DataSummary {
     pub fn place(&self) -> String {
         let mut parts = Vec::new();
         match self.section_name() {
-            Some(section) => parts.push(format!("in {section}")),
+            Some(section) => parts.push(tr_format!("in {section}", "в {section}")),
             None if self.facts.is_some() && !self.mapped() => {
-                parts.push("not mapped by any segment".into());
+                parts.push(tr!("not mapped by any segment", "вне всех сегментов").into());
             }
             None => {}
         }
         if let Some(nearest) = self.nearest() {
-            parts.push(format!("nearest {nearest}"));
+            parts.push(tr_format!(
+                "nearest {nearest}",
+                "ближайший символ {nearest}"
+            ));
         }
         parts.join(" · ")
     }
@@ -1250,12 +1297,20 @@ impl DataSummary {
 /// Paint the centre's data summary: TITLE "Data at 0x…", where it lies,
 /// then labelled observed and inferred rows.
 pub fn data_summary(ui: &mut Ui, summary: &DataSummary) {
-    widgets::pane_header(ui, "Data", "Not code: no pseudocode at this address");
+    widgets::pane_header(
+        ui,
+        tr!("Data", "Данные"),
+        tr!(
+            "Not code: no pseudocode at this address",
+            "По этому адресу данные, псевдокода нет"
+        ),
+    );
     egui::Frame::NONE
         .inner_margin(egui::Margin::same(tokens::S5 as i8))
         .show(ui, |ui| {
-            ui.label(text::title(format!(
+            ui.label(text::title(tr_format!(
                 "Data at {}",
+                "Данные по адресу {}",
                 text::addr(summary.address)
             )));
             let place = summary.place();
@@ -1264,26 +1319,28 @@ pub fn data_summary(ui: &mut Ui, summary: &DataSummary) {
             }
             ui.add_space(tokens::S4);
             let facts = summary.facts();
-            let mut rows: Vec<(&str, String, Color32, Option<&str>)> = Vec::new();
+            let observed = Some((tr!("Observed", "Из файла"), DARK.observed));
+            let inferred = Some((tr!("Inferred", "Вывод"), DARK.inferred));
+            let mut rows = Vec::new();
             if let Some(segment) = &summary.segment {
                 let segment = match &summary.permissions {
                     Some(permissions) => format!("{segment}  {permissions}"),
                     None => segment.clone(),
                 };
-                rows.push(("Segment", segment, DARK.code_text, Some("Observed")));
+                rows.push((tr!("Segment", "Сегмент"), segment, DARK.code_text, observed));
             }
             if let Some(section) = summary.section_name() {
-                rows.push(("Section", section, DARK.code_text, Some("Observed")));
+                rows.push((tr!("Section", "Секция"), section, DARK.code_text, observed));
             }
             if let Some(offset) = summary
                 .file_offset
                 .or_else(|| facts.and_then(|facts| facts.file_offset))
             {
                 rows.push((
-                    "File offset",
+                    tr!("File offset", "Смещение в файле"),
                     format!("0x{offset:x}"),
                     DARK.observed,
-                    Some("Observed"),
+                    observed,
                 ));
             }
             if let Some(facts) = facts {
@@ -1294,36 +1351,45 @@ pub fn data_summary(ui: &mut Ui, summary: &DataSummary) {
                             value = format!("{value} ({library})");
                         }
                         let provenance = if facts.symbol_inferred && facts.symbol_offset > 0 {
-                            Some("End inferred")
+                            Some((tr!("End inferred", "Конец вычислен"), DARK.inferred))
                         } else {
-                            Some("Observed")
+                            observed
                         };
-                        rows.push(("Symbol", value, DARK.code_text, provenance));
+                        rows.push((tr!("Symbol", "Символ"), value, DARK.code_text, provenance));
                     }
                     None => rows.push((
-                        "Symbol",
-                        "No symbol names this address".into(),
+                        tr!("Symbol", "Символ"),
+                        tr!(
+                            "No symbol names this address",
+                            "Нет символа для этого адреса"
+                        )
+                        .into(),
                         DARK.text_muted,
                         None,
                     )),
                 }
                 if let Some(kind) = &facts.kind {
                     rows.push((
-                        "Kind",
+                        tr!("Kind", "Вид"),
                         text::sentence_case(kind),
                         DARK.code_text,
-                        Some("Inferred"),
+                        inferred,
                     ));
                 }
                 if let Some(value) = &facts.value {
-                    rows.push(("Holds", value.clone(), DARK.code_text, Some("Inferred")));
+                    rows.push((
+                        tr!("Holds", "Значение"),
+                        value.clone(),
+                        DARK.code_text,
+                        inferred,
+                    ));
                 }
                 if let Some(bytes) = &facts.bytes {
                     rows.push((
-                        "Bytes",
+                        tr!("Bytes", "Байты"),
                         bytes.clone(),
                         DARK.observed_bytes,
-                        Some("Observed"),
+                        observed,
                     ));
                 }
             }
@@ -1331,13 +1397,17 @@ pub fn data_summary(ui: &mut Ui, summary: &DataSummary) {
                 None => {
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label(text::caption("Resolving the address…"));
+                        ui.label(text::caption(tr!(
+                            "Resolving the address…",
+                            "Определение адреса…"
+                        )));
                     });
                 }
                 Some(Err(error)) => {
                     let error = text::error_text(error);
-                    let shown = ui.label(text::caption(format!(
+                    let shown = ui.label(text::caption(tr_format!(
                         "The server did not describe this address: {}",
+                        "Нет описания адреса от сервера — {}",
                         error.message
                     )));
                     if let Some(detail) = &error.detail {
@@ -1346,8 +1416,9 @@ pub fn data_summary(ui: &mut Ui, summary: &DataSummary) {
                 }
                 Some(Ok(facts)) if facts.partial => {
                     ui.label(
-                        text::caption(format!(
+                        text::caption(tr_format!(
                             "{} Partial index: a missing name is not evidence of none.",
+                            "{} Индекс неполный, некоторые имена могут отсутствовать.",
                             text::WARN_GLYPH
                         ))
                         .color(DARK.warn),
@@ -1376,7 +1447,7 @@ pub fn data_summary(ui: &mut Ui, summary: &DataSummary) {
             let words = rows
                 .iter()
                 .filter_map(|(.., provenance)| *provenance)
-                .map(|word| width(ui, word))
+                .map(|(word, _)| width(ui, word))
                 .fold(0.0, f32::max);
             let value_width =
                 (ui.available_width() - labels - words - 2.0 * tokens::S5).max(tokens::S6 * 4.0);
@@ -1392,10 +1463,7 @@ pub fn data_summary(ui: &mut Ui, summary: &DataSummary) {
                             ui.add(egui::Label::new(text::code(value).color(color)).truncate());
                         });
                         match provenance {
-                            Some(word @ ("Inferred" | "End inferred")) => {
-                                ui.label(text::caption(word).color(DARK.inferred))
-                            }
-                            Some(word) => ui.label(text::caption(word).color(DARK.observed)),
+                            Some((word, color)) => ui.label(text::caption(word).color(color)),
                             None => ui.label(""),
                         };
                         ui.end_row();
@@ -1403,7 +1471,10 @@ pub fn data_summary(ui: &mut Ui, summary: &DataSummary) {
                 });
             ui.add_space(tokens::S4);
             if summary.mapped() {
-                ui.label(text::caption("Its bytes are selected in the Hex view."));
+                ui.label(text::caption(tr!(
+                    "Its bytes are selected in the Hex view.",
+                    "В панели Hex выделены соответствующие байты."
+                )));
             }
         });
 }
@@ -1412,22 +1483,29 @@ pub fn data_summary(ui: &mut Ui, summary: &DataSummary) {
 /// file by offset.
 pub fn file_header(ui: &mut Ui, layout: Option<&Layout>, close: &mut bool) {
     let meta = match layout {
-        Some(layout) => format!(
+        Some(layout) => tr_format!(
             "Observed · file offsets · {}",
+            "Из файла · смещения в файле · {}",
             text::counted(
                 layout.regions.first().map_or(0, |region| region.len) as usize,
                 "byte",
                 "bytes"
             )
         ),
-        None => "Observed · file offsets".into(),
+        None => tr!("Observed · file offsets", "Из файла · смещения в файле").into(),
     };
-    widgets::pane_header_with(ui, "File Bytes", &meta, false, |ui| {
-        *close |= ui
-            .add(widgets::small_action("Close"))
-            .on_hover_text("Back to the error")
-            .clicked();
-    });
+    widgets::pane_header_with(
+        ui,
+        tr!("File Bytes", "Байты файла"),
+        &meta,
+        false,
+        |ui| {
+            *close |= ui
+                .add(widgets::small_action(tr!("Close", "Закрыть")))
+                .on_hover_text(tr!("Back to the error", "Назад к ошибке"))
+                .clicked();
+        },
+    );
 }
 
 #[cfg(test)]

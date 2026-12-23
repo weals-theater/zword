@@ -123,9 +123,12 @@ fn warnings_label(ui: &mut Ui, view: &FunctionView, open: bool) -> Response {
                 )));
             }
             ui.label(text::caption(if open {
-                "Click to hide the list."
+                tr!("Click to hide the list.", "Нажмите, чтобы скрыть список.")
             } else {
-                "Click to show the list under the header."
+                tr!(
+                    "Click to show the list under the header.",
+                    "Нажмите, чтобы показать список под заголовком."
+                )
             }));
         })
 }
@@ -144,7 +147,7 @@ pub fn header(ui: &mut Ui, view: &FunctionView) {
         egui::Layout::left_to_right(egui::Align::Center),
         |ui| {
             ui.set_min_size(vec2(width, tokens::HEADER_H));
-            let title = ui.label(text::header("Disassembly"));
+            let title = ui.label(text::header(tr!("Disassembly", "Дизассемблер")));
             if view.disasm_loading {
                 ui.spinner();
             }
@@ -170,29 +173,29 @@ pub fn header(ui: &mut Ui, view: &FunctionView) {
             let dot = |ui: &mut Ui| {
                 ui.label(text::caption(SEPARATOR).color(DARK.text_muted));
             };
-            const OBSERVED: &str = "Observed bytes";
-            const SAVED: &str = "Saved graph";
-            let linear = format!("{} Linear decode", text::WARN_GLYPH);
+            let observed_bytes = tr!("Observed bytes", "Байты файла");
+            let saved = tr!("Saved graph", "Сохранённый граф");
+            let linear = tr_format!("{} Linear decode", "{} Линейный разбор", text::WARN_GLYPH);
             let count = instruction_count(view.instructions.len());
-            let observed = fits(ui, OBSERVED, false);
+            let observed = fits(ui, observed_bytes, false);
             if observed {
-                ui.label(text::caption(OBSERVED).color(DARK.observed));
+                ui.label(text::caption(observed_bytes).color(DARK.observed));
             } else {
-                dropped.push(OBSERVED);
+                dropped.push(observed_bytes);
             }
             match view.disasm_source {
-                Some(DisasmSource::PinnedGraph) if observed && fits(ui, SAVED, true) => {
+                Some(DisasmSource::PinnedGraph) if observed && fits(ui, saved, true) => {
                     dot(ui);
-                    ui.label(text::caption(SAVED)).on_hover_text(
-                        "Function membership is inferred from the saved control-flow graph.",
+                    ui.label(text::caption(saved)).on_hover_text(
+                        tr!("Function membership is inferred from the saved control-flow graph.", "Принадлежность инструкций к функции определена по сохранённому графу потока управления."),
                     );
                 }
-                Some(DisasmSource::PinnedGraph) => dropped.push(SAVED),
+                Some(DisasmSource::PinnedGraph) => dropped.push(saved),
                 Some(DisasmSource::Linear) if observed && fits(ui, &linear, true) => {
                     dot(ui);
                     ui.label(text::caption(&linear).color(DARK.warn))
                         .on_hover_text(
-                            "No saved graph. Linear decoding may include data or neighbouring functions.",
+                            tr!("No saved graph. Linear decoding may include data or neighbouring functions.", "Граф не сохранён. При линейном разборе могут попасться данные или соседние функции."),
                         );
                 }
                 Some(DisasmSource::Linear) => dropped.push(&linear),
@@ -1082,8 +1085,9 @@ pub fn function_copy(
 ) -> Option<(String, String)> {
     let last = instructions.len().checked_sub(1)?;
     let text = copy_rows_with(listing, instructions, 0..=last, context, CopyLabels::All);
-    let notice = format!(
+    let notice = tr_format!(
         "Copied {}: {}",
+        "Скопировано из {} — {}",
         listing.target_label(listing.entry, context),
         instruction_count(instructions.len())
     );
@@ -1131,7 +1135,10 @@ pub fn instructions_with(
 ) -> Option<DisasmAction> {
     if view.instructions.is_empty() {
         if !view.disasm_loading && view.disasm_error.is_none() {
-            ui.label(text::caption("No instructions returned."));
+            ui.label(text::caption(tr!(
+                "No instructions returned.",
+                "Нет инструкций."
+            )));
         }
         return None;
     }
@@ -1460,7 +1467,10 @@ fn paint_row(
             ui.ctx().copy_text(text);
             widgets::flash(ui.ctx(), notice);
         }
-        None => widgets::flash(ui.ctx(), "No code to copy yet"),
+        None => widgets::flash(
+            ui.ctx(),
+            tr!("No code to copy yet", "Кода для копирования пока нет"),
+        ),
     };
     let action = if let Some(picked) = row_menu(
         ui,
@@ -1487,8 +1497,9 @@ fn paint_row(
 
 /// What a link's tooltip says: where it goes, as written.
 fn link_tip(link: &Link) -> String {
-    format!(
+    tr_format!(
         "{} ({}). Double-click to follow.",
+        "{} ({}). Дважды щёлкните для перехода.",
         text::addr(link.target),
         link.written
     )
@@ -1545,7 +1556,7 @@ fn row_menu(
 pub fn selection_summary(ui: &mut Ui, view: &FunctionView) {
     ui.horizontal(|ui| {
         if let Some(index) = view.selected_line {
-            ui.label(text::caption(format!("Line {}", index + 1)));
+            ui.label(text::caption(tr_format!("Line {}", "Строка {}", index + 1)));
         }
         if let Some(address) = view.selected_instruction {
             ui.label(text::code_meta(text::addr(address)).color(DARK.observed));
@@ -1556,27 +1567,30 @@ pub fn selection_summary(ui: &mut Ui, view: &FunctionView) {
 /// The recorded citations and disassembly diagnostics, on demand.
 pub fn source_details(ui: &mut Ui, view: &FunctionView) -> Option<u64> {
     let mut selected = None;
-    widgets::subheader(ui, "Sources");
+    widgets::subheader(ui, tr!("Sources", "Источники"));
     if let Some((index, line)) = view
         .selected_line
         .and_then(|index| view.lines().get(index).map(|line| (index, line)))
     {
-        ui.label(text::caption(format!("Line {}", index + 1)));
+        ui.label(text::caption(tr_format!("Line {}", "Строка {}", index + 1)));
         let spans = line.cited();
         if spans.is_empty() {
-            ui.label(text::caption("No instruction citation for this line."));
+            ui.label(text::caption(tr!(
+                "No instruction citation for this line.",
+                "Строка не привязана к инструкциям."
+            )));
         }
         for span in spans {
             let kind = if line.call_sites.iter().any(|c| c.address == span.address) {
-                "Call"
+                tr!("Call", "Вызов")
             } else if line
                 .control
                 .as_ref()
                 .is_some_and(|c| c.address == span.address)
             {
-                "Branch"
+                tr!("Branch", "Переход")
             } else {
-                "Source"
+                tr!("Source", "Источник")
             };
             if source_row(ui, view, kind, span.address, &span.bytes, true) {
                 selected = Some(span.address);
@@ -1588,9 +1602,10 @@ pub fn source_details(ui: &mut Ui, view: &FunctionView) -> Option<u64> {
             .as_ref()
             .is_some_and(|d| d.source_is.as_deref() == Some("lowest_cited_instruction"))
         {
-            ui.label(text::caption(
+            ui.label(text::caption(tr!(
                 "Source uses the lowest cited instruction address.",
-            ));
+                "Выбрана связанная инструкция с наименьшим адресом."
+            )));
         }
     } else if let Some(instruction) = view
         .selected_instruction
@@ -1599,19 +1614,23 @@ pub fn source_details(ui: &mut Ui, view: &FunctionView) -> Option<u64> {
         source_row(
             ui,
             view,
-            "Instruction",
+            tr!("Instruction", "Инструкция"),
             instruction.address,
             &instruction.bytes,
             false,
         );
     } else {
-        ui.label(text::caption(
+        ui.label(text::caption(tr!(
             "Select a line or instruction to inspect its bytes.",
-        ));
+            "Выберите строку или инструкцию, чтобы увидеть её байты."
+        )));
     }
     if !view.disasm_warnings.is_empty() {
         widgets::rule(ui);
-        widgets::subheader(ui, "Disassembly warnings");
+        widgets::subheader(
+            ui,
+            tr!("Disassembly warnings", "Предупреждения дизассемблера"),
+        );
         for warning in &view.disasm_warnings {
             ui.label(text::caption(format!("{} {warning}", text::WARN_GLYPH)).color(DARK.warn));
         }
@@ -1635,7 +1654,7 @@ fn source_row(
                 egui::Button::selectable(view.citation_address() == Some(address), label)
                     .frame_when_inactive(false),
             )
-            .on_hover_text("Inspect this instruction")
+            .on_hover_text(tr!("Inspect this instruction", "Изучить инструкцию"))
             .clicked()
         } else {
             ui.label(label);
@@ -1666,12 +1685,12 @@ fn citation_evidence(ui: &mut Ui, view: &FunctionView) {
         }) => {
             ui.horizontal_wrapped(|ui| {
                 let label = if *partial {
-                    "Direct decode (partial)"
+                    tr!("Direct decode (partial)", "Прямой разбор (частично)")
                 } else {
-                    "Direct decode"
+                    tr!("Direct decode", "Прямой разбор")
                 };
                 ui.label(text::caption(label)).on_hover_text(
-                    "Decoded at the cited address. Saved control-flow coverage is unchanged.",
+                    tr!("Decoded at the cited address. Saved control-flow coverage is unchanged.", "Разобрано по указанному адресу. Покрытие сохранённого графа потока управления не изменилось."),
                 );
                 ui.label(text::code(text::addr(instruction.address)).color(DARK.observed));
                 ui.label(
@@ -1681,10 +1700,35 @@ fn citation_evidence(ui: &mut Ui, view: &FunctionView) {
             });
             return;
         }
-        Some(Missing(message)) => ("No instruction at", message.as_str(), DARK.warn),
-        Some(Unsupported(message)) => ("Decoding unsupported at", message.as_str(), DARK.warn),
-        Some(Failed(message)) => ("Could not read instruction at", message.as_str(), DARK.bad),
-        None => ("Reading cited instruction at", "", DARK.text_muted),
+        Some(Missing(message)) => (
+            tr!("No instruction at", "Нет инструкции по адресу"),
+            message.as_str(),
+            DARK.warn,
+        ),
+        Some(Unsupported(message)) => (
+            tr!(
+                "Decoding unsupported at",
+                "Разбор не поддерживается по адресу"
+            ),
+            message.as_str(),
+            DARK.warn,
+        ),
+        Some(Failed(message)) => (
+            tr!(
+                "Could not read instruction at",
+                "Не удалось прочесть инструкцию по адресу"
+            ),
+            message.as_str(),
+            DARK.bad,
+        ),
+        None => (
+            tr!(
+                "Reading cited instruction at",
+                "Чтение инструкции по адресу"
+            ),
+            "",
+            DARK.text_muted,
+        ),
     };
     ui.horizontal_wrapped(|ui| {
         let glyph = if color == DARK.warn {

@@ -17,6 +17,9 @@ use zword::{
 use zword::{capsule, catalog, function_index, lookup, onecall, strings, symbols};
 
 mod c_export;
+mod cli_help;
+#[path = "cli_help/commands.rs"]
+mod help_catalog;
 
 /// Package version, the source commit recorded by `build.rs`, and the target.
 const VERSION: &str = concat!(
@@ -2624,7 +2627,9 @@ fn parse_full_command(
     // Debug builds of the parser can overflow a default spawned thread.
     // Both the initial parse and store rebind use this stack reservation.
     let parse = |args: &[OsString], command: &dyn Fn() -> clap::Command| {
-        let mut matches = command().get_matches_from(args);
+        let mut matches = command()
+            .try_get_matches_from(args)
+            .unwrap_or_else(|error| cli_help::exit(error, command, args));
         let store = selected_store(&matches).cloned();
         (command_from_matches(&mut matches), store)
     };

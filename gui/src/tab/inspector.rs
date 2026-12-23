@@ -533,7 +533,9 @@ impl Tab {
         let focus_search = std::mem::take(&mut self.details.focus_strings);
         if self.state.view.is_none()
             && self.binary_id().is_some()
-            && ui.add(style::small_action("Details")).clicked()
+            && ui
+                .add(style::small_action(tr!("Details", "Подробности")))
+                .clicked()
         {
             self.show_details = !self.show_details;
         }
@@ -911,9 +913,15 @@ impl Tab {
     /// has none to select (its panel in the centre says why).
     pub(super) fn no_instructions_line(&self) -> &'static str {
         if self.failed() {
-            "No instructions: Zword cannot analyze this file."
+            tr!(
+                "No instructions: Zword cannot analyze this file.",
+                "Нет инструкций. Zword не может проанализировать этот файл."
+            )
         } else {
-            "Select a function to see its instructions."
+            tr!(
+                "Select a function to see its instructions.",
+                "Выберите функцию для просмотра инструкций."
+            )
         }
     }
 
@@ -935,9 +943,12 @@ impl Tab {
             }
             Document::Idle if !view.is_some_and(|view| view.pseudocode_loading) => {
                 let reason = if view.is_none() {
-                    "Select a function.".into()
+                    tr!("Select a function.", "Выберите функцию.").into()
                 } else {
-                    format!("No saved {label} for this function.")
+                    tr_format!(
+                        "No saved {label} for this function.",
+                        "Для функции нет сохранённых данных {label}."
+                    )
                 };
                 crate::theme::widgets::empty_state(ui, &reason, None);
             }

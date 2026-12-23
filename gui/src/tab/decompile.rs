@@ -95,7 +95,13 @@ impl Tab {
     /// pseudocode of the function at the cursor.
     pub(crate) fn decompile(&mut self, ctx: &egui::Context) {
         if self.binary_id().is_none() {
-            widgets::flash(ctx, "Open a binary to decompile its functions");
+            widgets::flash(
+                ctx,
+                tr!(
+                    "Open a binary to decompile its functions",
+                    "Откройте файл для декомпиляции его функций"
+                ),
+            );
             return;
         }
         if self.pseudocode_has_keys() && self.state.view.is_some() {
@@ -111,7 +117,10 @@ impl Tab {
             Some(address) => self.decompile_at(ctx, address),
             None => widgets::flash(
                 ctx,
-                "Put the cursor on an address to decompile its function",
+                tr!(
+                    "Put the cursor on an address to decompile its function",
+                    "Установите курсор на адрес для декомпиляции функции"
+                ),
             ),
         }
     }
@@ -134,8 +143,9 @@ impl Tab {
     /// function: a status and the Create Function Here offer.
     pub(crate) fn decompile_at(&mut self, ctx: &egui::Context, address: u64) {
         let Some(entry) = self.containing_function(address) else {
-            let message = format!(
+            let message = tr_format!(
                 "{} is in no known function: nothing to decompile",
+                "По адресу {} нет известной функции для декомпиляции",
                 text::addr(address)
             );
             if self.state.function(address).is_none() {
@@ -196,7 +206,11 @@ impl Tab {
         });
         widgets::flash(
             ctx,
-            format!("Decompiling {} again…", self.address_label(entry)),
+            tr_format!(
+                "Decompiling {} again…",
+                "Повторная декомпиляция {}…",
+                self.address_label(entry)
+            ),
         );
     }
 
@@ -209,7 +223,13 @@ impl Tab {
             self.nav.decompile.after_follow = None;
             let now = self.current_location();
             if now == before {
-                widgets::flash(ctx, "Select a row to decompile its function");
+                widgets::flash(
+                    ctx,
+                    tr!(
+                        "Select a row to decompile its function",
+                        "Выберите строку для декомпиляции функции"
+                    ),
+                );
             } else {
                 let address = match now.instruction {
                     Some(
@@ -257,7 +277,10 @@ impl Tab {
         if self.state.view.is_none() {
             widgets::flash(
                 ctx,
-                "Open a function to switch between its disassembly and pseudocode",
+                tr!(
+                    "Open a function to switch between its disassembly and pseudocode",
+                    "Откройте функцию, чтобы переключаться между инструкциями и псевдокодом"
+                ),
             );
             return;
         }

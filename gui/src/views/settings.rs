@@ -51,10 +51,12 @@ pub enum Source {
 impl Source {
     pub fn note(&self) -> &'static str {
         match self {
-            Source::CommandLine => OVERRIDE_NOTE,
-            Source::Setting => "this setting",
+            Source::CommandLine => {
+                tr!(OVERRIDE_NOTE, "задано в командной строке и имеет приоритет")
+            }
+            Source::Setting => tr!("this setting", "из настроек"),
             Source::Search(place) => place,
-            Source::Default => "default",
+            Source::Default => tr!("default", "по умолчанию"),
         }
     }
 }
@@ -77,11 +79,22 @@ impl Effective {
     /// [`Effective::line`] with the path written as `path`.
     fn line_with(&self, what: &str, path: &str) -> String {
         if self.found {
-            format!("Using {path} ({})", self.source.note())
+            tr_format!(
+                "Using {path} ({})",
+                "Используется {path} ({})",
+                self.source.note()
+            )
         } else if matches!(self.source, Source::Search(_)) {
-            format!("{path} not found next to zword-gui or on PATH")
+            tr_format!(
+                "{path} not found next to zword-gui or on PATH",
+                "Файл {path} не найден рядом с zword-gui или в PATH"
+            )
         } else {
-            format!("{what} not found at {path} ({})", self.source.note())
+            tr_format!(
+                "{what} not found at {path} ({})",
+                "Объект «{what}» не найден по пути {path} ({})",
+                self.source.note()
+            )
         }
     }
 }
@@ -119,11 +132,14 @@ pub fn effective_server(saved: &str, overrides: Overrides<'_>) -> Effective {
         },
         (Some(found), _) => {
             let place = match &found {
-                Found::BesideGui(_) => "found next to zword-gui",
-                Found::OnPath(_) => "found on PATH",
-                Found::Configured(_) => "configured",
+                Found::BesideGui(_) => tr!("found next to zword-gui", "найден рядом с zword-gui"),
+                Found::OnPath(_) => tr!("found on PATH", "найден в PATH"),
+                Found::Configured(_) => tr!("configured", "задан вручную"),
                 #[cfg(debug_assertions)]
-                Found::RepoTarget(_) => "found in the repository target directory",
+                Found::RepoTarget(_) => tr!(
+                    "found in the repository target directory",
+                    "найден в каталоге target репозитория"
+                ),
             };
             Effective {
                 path: found.path().to_path_buf(),
@@ -138,7 +154,7 @@ pub fn effective_server(saved: &str, overrides: Overrides<'_>) -> Effective {
         },
         (None, None) => Effective {
             path: PathBuf::from(locate::executable_name()),
-            source: Source::Search("searched"),
+            source: Source::Search(tr!("searched", "поиск")),
             found: false,
         },
     }
@@ -204,19 +220,19 @@ pub fn window(
     let mut draft = draft(ctx).unwrap_or_else(|| settings.clone());
     let mut action = None;
     let mut close = false;
-    widgets::dialog("Settings")
+    widgets::dialog(tr!("Settings", "Настройки"))
         .id(Id::unique("settings.window"))
         .show(ctx, |ui| {
-            close = widgets::dialog_header(ui, "Settings");
+            close = widgets::dialog_header(ui, tr!("Settings", "Настройки"));
             contents(ui, &mut draft, overrides);
             let changed = settings.differs(&draft);
             let restart = settings.needs_restart(&draft);
             ui.add_space(tokens::S2);
             let note = if restart {
-                "Apply restarts the shown tab's engine now and other tabs' when you next show them. \
-                 Tabs that follow an agent session keep its engine."
+                tr!("Apply restarts the shown tab's engine now and other tabs' when you next show them. \
+                 Tabs that follow an agent session keep its engine.", "При применении настроек движок текущей вкладки перезапустится сразу, остальных — при их открытии. Вкладки сеансов агентов сохранят свои движки.")
             } else {
-                "Changes apply when you click Apply; Cancel or Esc discards them."
+                tr!("Changes apply when you click Apply; Cancel or Esc discards them.", "Нажмите «Применить», чтобы сохранить изменения. Чтобы сбросить их, нажмите «Отмена» или Esc.")
             };
             ui.label(text::caption(note));
             // The button row's own height, not the rest of the window.
@@ -224,7 +240,7 @@ pub fn window(
                 ui.set_max_height(
                     3.0 * tokens::S2 + tokens::HAIRLINE + tokens::INTERACT_H + tokens::S1,
                 );
-                widgets::dialog_buttons(ui, "Cancel", "Apply", changed)
+                widgets::dialog_buttons(ui, tr!("Cancel", "Отмена"), tr!("Apply", "Применить"), changed)
             });
             match buttons.inner {
                 Some(widgets::DialogButton::Primary) => {
@@ -314,7 +330,7 @@ fn path_row(
                 .desired_width(FIELD_W),
         )
         .on_hover_text(tooltip);
-        let browse = ui.add(widgets::action("Browse…"));
+        let browse = ui.add(widgets::action(tr!("Browse…", "Обзор…")));
         widgets::focus_ring(ui, &browse);
         if browse.on_hover_text(tooltip).clicked()
             && let Some(path) = pick()
@@ -335,49 +351,61 @@ fn check(ui: &mut Ui, value: &mut bool, label: &str, tooltip: &str) {
 fn tab_limits(ui: &mut Ui, draft: &mut Settings) {
     use crate::model::{LIVE_TABS_RANGE, RELEASE_AFTER_RANGE};
     ui.horizontal(|ui| {
-        ui.label(text::ui("Keep loaded"));
+        ui.label(text::ui(tr!("Keep loaded", "Держать в памяти")));
         let live = ui.add(
             egui::DragValue::new(&mut draft.live_tabs)
                 .range(LIVE_TABS_RANGE)
-                .suffix(" tabs"),
+                .suffix(tr!(" tabs", " вклад.")),
         );
         widgets::focus_ring(ui, &live);
         live.on_hover_text(
-            "Tabs whose engine keeps running. Beyond this, the tab shown least recently \
+            tr!("Tabs whose engine keeps running. Beyond this, the tab shown least recently \
              stops its engine once hidden long enough; it keeps its place and function list \
-             and opens again when shown.",
+             and opens again when shown.", "Максимальное число вкладок с работающим движком. Если вкладок больше, выгружается та, которую дольше всего не открывали. Позиция и список функций сохраняются до её открытия."),
         );
-        ui.label(text::ui("for at least"));
+        ui.label(text::ui(tr!("for at least", "не менее")));
         let after = ui.add(
             egui::DragValue::new(&mut draft.release_after_secs)
                 .range(RELEASE_AFTER_RANGE)
-                .suffix(" s"),
+                .suffix(tr!(" s", " с")),
         );
         widgets::focus_ring(ui, &after);
         after.on_hover_text(
-            "How long a tab beyond the limit stays loaded after it was last shown. A tab \
-             that is analyzing, saving or used by an agent is never released.",
+            tr!("How long a tab beyond the limit stays loaded after it was last shown. A tab \
+             that is analyzing, saving or used by an agent is never released.", "Сколько времени держать в памяти вкладку сверх лимита после её скрытия. Во время анализа, сохранения и работы агента вкладка остаётся в памяти."),
         );
     });
     note(
         ui,
-        "Each loaded tab runs its own engine. Tabs passed while cycling (Ctrl+Tab) \
-         open only when they stay shown.",
+        &tr_format!(
+            "Each loaded tab runs its own engine. Tabs passed while cycling ({}) open only when they stay shown.",
+            "У каждой загруженной вкладки свой движок. При переключении через {} загружается только выбранная вкладка.",
+            text::key_hint(egui::KeyboardShortcut::new(
+                egui::Modifiers::CTRL,
+                egui::Key::Tab
+            ))
+        ),
         false,
     );
 }
 
 fn contents(ui: &mut Ui, draft: &mut Settings, overrides: Overrides<'_>) {
     ui.spacing_mut().item_spacing.y = tokens::S2;
-    section(ui, "Engine");
+    section(ui, tr!("Engine", "Движок"));
     path_row(
         ui,
         &mut draft.server_path,
-        "Empty: search next to zword-gui, then PATH",
-        "The zword-mcp executable. Empty searches next to zword-gui, then absolute PATH entries.",
+        tr!(
+            "Empty: search next to zword-gui, then PATH",
+            "Автопоиск рядом с zword-gui, затем в PATH"
+        ),
+        tr!(
+            "The zword-mcp executable. Empty searches next to zword-gui, then absolute PATH entries.",
+            "Путь к zword-mcp. Если поле пустое, поиск идёт рядом с zword-gui, затем по абсолютным путям в PATH."
+        ),
         || {
             crate::file_dialog::new()
-                .set_title("zword-mcp executable")
+                .set_title(tr!("zword-mcp executable", "Исполняемый файл zword-mcp"))
                 .pick_file()
         },
     );
@@ -385,78 +413,107 @@ fn contents(ui: &mut Ui, draft: &mut Settings, overrides: Overrides<'_>) {
     path_note(ui, &server, "zword-mcp");
     ui.add_space(tokens::S4);
 
-    section(ui, "Store");
+    section(ui, tr!("Store", "Хранилище"));
     path_row(
         ui,
         &mut draft.store,
-        "A private folder",
-        "Where analysis results are saved and shared with other Zword clients.",
+        tr!("A private folder", "Личная папка"),
+        tr!(
+            "Where analysis results are saved and shared with other Zword clients.",
+            "Место сохранения результатов анализа, доступное другим клиентам Zword."
+        ),
         || {
             crate::file_dialog::new()
-                .set_title("Zword store")
+                .set_title(tr!("Zword store", "Хранилище Zword"))
                 .pick_folder()
         },
     );
     let store = effective_store(&draft.store, overrides);
     if store.found {
-        path_note(ui, &store, "Store");
+        path_note(ui, &store, tr!("Store", "Хранилище"));
     } else {
-        note(ui, "No store set", true);
+        note(ui, tr!("No store set", "Хранилище не задано"), true);
     }
     note(
         ui,
-        "It must be a private folder (Zword checks its access list); a new empty folder \
+        tr!(
+            "It must be a private folder (Zword checks its access list); a new empty folder \
          under your profile works.",
+            "Выберите личную папку, например новую пустую папку в своём профиле. Zword проверяет права доступа."
+        ),
         false,
     );
     ui.add_space(tokens::S4);
 
-    section(ui, "Analysis and agents");
+    section(ui, tr!("Analysis and agents", "Анализ и агенты"));
     ui.horizontal(|ui| {
-        ui.label(text::ui("Analysis workers"));
+        ui.label(text::ui(tr!("Analysis workers", "Потоки анализа")));
         let workers = ui.add(egui::DragValue::new(&mut draft.jobs).range(0..=64));
         widgets::focus_ring(ui, &workers);
-        workers.on_hover_text("The engine's --jobs. 0 lets the engine choose.");
-        ui.label(text::caption("0 = engine default"));
+        workers.on_hover_text(tr!(
+            "The engine's --jobs. 0 lets the engine choose.",
+            "Параметр --jobs. При значении 0 движок выберет число потоков сам."
+        ));
+        ui.label(text::caption(tr!(
+            "0 = engine default",
+            "0 = автоматически"
+        )));
     });
     check(
         ui,
         &mut draft.auto_analysis,
-        "Analyze automatically on open",
-        "Start whole-binary analysis when a file opens. Off: use Analyze when you need it.",
+        tr!(
+            "Analyze automatically on open",
+            "Анализировать при открытии"
+        ),
+        tr!(
+            "Start whole-binary analysis when a file opens. Off: use Analyze when you need it.",
+            "Начинать анализ всего файла при открытии. Если отключить, анализ можно запустить вручную."
+        ),
     );
     check(
         ui,
         &mut draft.private_session,
-        "Disable agent attachment for this desktop",
-        "For separate analysis data, choose a different store folder above.",
+        tr!(
+            "Disable agent attachment for this desktop",
+            "Запретить подключение агентов к этому клиенту"
+        ),
+        tr!(
+            "For separate analysis data, choose a different store folder above.",
+            "Чтобы хранить результаты анализа отдельно, выберите другую папку хранилища."
+        ),
     );
     check(
         ui,
         &mut draft.follow_agents,
-        "Switch to files that agents navigate to",
-        "Off: an agent's file opens in a background tab and a notice offers to show it.",
+        tr!(
+            "Switch to files that agents navigate to",
+            "Переходить к файлам, которые открывают агенты"
+        ),
+        tr!(
+            "Off: an agent's file opens in a background tab and a notice offers to show it.",
+            "Если отключить, файл откроется в фоновой вкладке. Перейти к нему можно из уведомления."
+        ),
     );
     ui.add_space(tokens::S4);
 
-    section(ui, "Tabs");
+    section(ui, tr!("Tabs", "Вкладки"));
     tab_limits(ui, draft);
     ui.add_space(tokens::S4);
 
-    section(ui, "Appearance");
+    section(ui, tr!("Appearance", "Оформление"));
     ui.horizontal(|ui| {
-        ui.label(text::ui("Code font size"));
+        ui.label(text::ui(tr!("Code font size", "Размер шрифта кода")));
         let size = ui.add(
             egui::DragValue::new(&mut draft.code_size)
                 .range(tokens::CODE_MIN..=tokens::CODE_MAX)
                 .speed(0.1)
                 .fixed_decimals(0)
-                .suffix(" pt"),
+                .suffix(tr!(" pt", " пт")),
         );
         widgets::focus_ring(ui, &size);
-        size.on_hover_text(format!(
-            "Pseudocode, disassembly, IR, hex, the Log and every address and name: {} to {} pt. \
-             Menus and labels stay {} pt.",
+        size.on_hover_text(tr_format!("Pseudocode, disassembly, IR, hex, the Log and every address and name: {} to {} pt. \
+             Menus and labels stay {} pt.", "Псевдокод, дизассемблер, IR, Hex, журнал, адреса и имена — от {} до {} пт. Меню и подписи — {} пт.",
             tokens::CODE_MIN,
             tokens::CODE_MAX,
             tokens::UI

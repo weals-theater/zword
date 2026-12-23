@@ -10,6 +10,9 @@
 //! - [`theme`]: the classic look (tokens, palette, fonts, text helpers);
 //!   every size and colour comes from here.
 
+#[macro_use]
+pub mod i18n;
+
 mod analysis_job;
 pub mod app;
 pub mod bookmarks;

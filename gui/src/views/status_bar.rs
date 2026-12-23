@@ -58,7 +58,7 @@ pub fn show(ui: &mut Ui, state: &mut AppState, show_log: &mut bool, extra: &Extr
                 && matches!(state.server, ServerState::Stopped)
                 && health.stopped.is_none()
             {
-                ui.label(text::caption("Ready"));
+                ui.label(text::caption(tr!("Ready", "Готово")));
                 if let Some((scope, tip)) = &extra.store {
                     widgets::vrule(ui);
                     ui.label(text::caption(*scope)).on_hover_text(tip);
@@ -89,14 +89,18 @@ pub fn show(ui: &mut Ui, state: &mut AppState, show_log: &mut bool, extra: &Extr
                     text::caption(text::counted(extra.agents, "agent", "agents"))
                         .color(DARK.observed),
                 )
-                .on_hover_text("Agent sessions with this file open (Window > Agents)");
+                .on_hover_text(tr!(
+                    "Agent sessions with this file open (Window > Agents)",
+                    "Сеансы агентов с этим файлом («Окно → Агенты»)"
+                ));
             }
             if let Some((task, fraction)) = &state.activity.task {
                 widgets::vrule(ui);
                 progress(ui, task, *fraction);
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let log = text_action(ui, "Log").on_hover_text("Show the activity log");
+                let log = text_action(ui, tr!("Log", "Журнал"))
+                    .on_hover_text(tr!("Show the activity log", "Показать журнал событий"));
                 if log.clicked() {
                     *show_log = !*show_log;
                 }
@@ -111,12 +115,16 @@ pub fn show(ui: &mut Ui, state: &mut AppState, show_log: &mut bool, extra: &Extr
                         || (state.activity.last_error.is_none() && notice.is_none()))
                 {
                     widgets::vrule(ui);
-                    ui.label(text::caption("Inferred").color(DARK.inferred))
-                        .on_hover_text(
+                    ui.label(text::caption(tr!("Inferred", "Вывод")).color(DARK.inferred))
+                        .on_hover_text(tr!(
                             "Analysis results such as function boundaries, types and pseudocode.",
-                        );
-                    ui.label(text::caption("Observed").color(DARK.observed))
-                        .on_hover_text("Bytes and metadata read from the file.");
+                            "Результаты анализа, включая границы функций, типы и псевдокод."
+                        ));
+                    ui.label(text::caption(tr!("Observed", "Из файла")).color(DARK.observed))
+                        .on_hover_text(tr!(
+                            "Bytes and metadata read from the file.",
+                            "Байты и метаданные из файла."
+                        ));
                 }
                 if let Some(notice) = notice {
                     widgets::vrule(ui);
@@ -152,20 +160,28 @@ fn server(ui: &mut Ui, server: &ServerState, health: &EngineHealth) {
             Some(stopped) => (
                 stopped,
                 DARK.bad,
-                "The engine for this tab ended. Its last output is in the Log.",
+                tr!(
+                    "The engine for this tab ended. Its last output is in the Log.",
+                    "Движок этой вкладки завершил работу. Последние сообщения доступны в журнале."
+                ),
             ),
             None => (
-                "Engine delayed",
+                tr!("Engine delayed", "Задержка движка"),
                 DARK.warn,
-                "An engine operation is taking longer than expected or timed out. You can wait or restart the engine.",
+                tr!(
+                    "An engine operation is taking longer than expected or timed out. You can wait or restart the engine.",
+                    "Операция затянулась или истекло время ожидания. Подождите или перезапустите движок."
+                ),
             ),
         };
         mark(ui, color);
         let label = ui.label(text::caption(message).color(color));
         label.widget_info(|| WidgetInfo::labeled(Role::Status, true, message));
         label.on_hover_text(tip);
-        let restart = text_action(ui, "Restart")
-            .on_hover_text("Start zword-mcp again at the same place in this file");
+        let restart = text_action(ui, tr!("Restart", "Перезапустить")).on_hover_text(tr!(
+            "Start zword-mcp again at the same place in this file",
+            "Перезапустить zword-mcp на текущей позиции в файле"
+        ));
         if restart.clicked() {
             request(ui.ctx(), HealthAction::Restart);
         }
@@ -174,12 +190,13 @@ fn server(ui: &mut Ui, server: &ServerState, health: &EngineHealth) {
     match server {
         ServerState::Stopped => {
             mark(ui, DARK.text_weak);
-            ui.label(text::caption("Server stopped"));
+            ui.label(text::caption(tr!("Server stopped", "Сервер остановлен")));
         }
         ServerState::Starting(exe) => {
             ui.add(egui::Spinner::new().size(tokens::CAPTION));
-            ui.label(text::caption(format!(
+            ui.label(text::caption(tr_format!(
                 "Starting zword-mcp{}",
+                "Запуск zword-mcp{}",
                 text::ELLIPSIS
             )))
             .on_hover_text(exe.display().to_string());
@@ -189,8 +206,9 @@ fn server(ui: &mut Ui, server: &ServerState, health: &EngineHealth) {
             executable,
             import_root,
         } => {
-            let mut tip = format!(
+            let mut tip = tr_format!(
                 "{} {}\nProtocol {}\n{}\nImport root {}",
+                "{} {}\nПротокол {}\n{}\nПапка импорта {}",
                 info.name,
                 info.version,
                 info.protocol_version,
@@ -199,8 +217,9 @@ fn server(ui: &mut Ui, server: &ServerState, health: &EngineHealth) {
             );
             if let Some(missing) = &health.no_session {
                 // The warn mark: the engine runs, but agents cannot attach.
-                tip = format!(
+                tip = tr_format!(
                     "{} {}\n{}\nRetry from Window > Agents.\n\n{tip}",
+                    "{} {}\n{}\nПовторите из меню «Окно → Агенты».\n\n{tip}",
                     text::WARN_GLYPH,
                     no_session_title(),
                     missing.reason
@@ -216,15 +235,17 @@ fn server(ui: &mut Ui, server: &ServerState, health: &EngineHealth) {
         ServerState::Failed { message } => {
             mark(ui, DARK.bad);
             let shown = text::error_text(message);
-            ui.label(text::caption("Server failed").color(DARK.bad))
+            ui.label(text::caption(tr!("Server failed", "Ошибка сервера")).color(DARK.bad))
                 .on_hover_text(shown.detail.unwrap_or(shown.message));
         }
         ServerState::Attached { info, session_id } => {
             mark(ui, DARK.ok);
-            ui.label(text::caption("Local session").color(DARK.text))
-                .on_hover_text(format!(
+            ui.label(text::caption(tr!("Local session", "Локальный сеанс")).color(DARK.text))
+                .on_hover_text(tr_format!(
                     "Session {session_id}\n{} {}",
-                    info.name, info.version
+                    "Сеанс {session_id}\n{} {}",
+                    info.name,
+                    info.version
                 ));
         }
     }
@@ -266,7 +287,10 @@ pub enum HealthAction {
 
 /// "This window has no agent session".
 pub fn no_session_title() -> &'static str {
-    "This window has no agent session"
+    tr!(
+        "This window has no agent session",
+        "У этого окна нет сеанса агента"
+    )
 }
 
 fn health_id() -> Id {
@@ -342,7 +366,9 @@ fn mark(ui: &mut Ui, color: Color32) {
         0.0,
         color,
     );
-    response.widget_info(|| WidgetInfo::labeled(Role::Image, true, "Server state"));
+    response.widget_info(|| {
+        WidgetInfo::labeled(Role::Image, true, tr!("Server state", "Состояние сервера"))
+    });
 }
 
 /// The open file's name, with where it came from on hover; "Failed:
@@ -358,26 +384,38 @@ fn file(ui: &mut Ui, binary: &BinaryState) -> bool {
     });
     let mut tip = binary.path.display().to_string();
     if let Some(id) = &binary.binary_id {
-        tip.push_str(&format!("\nBinary ID {id}"));
+        tip.push_str(&tr_format!("\nBinary ID {id}", "\nID файла {id}"));
     }
     if let Some(t) = binary.load_time {
-        tip.push_str(&format!("\nFunctions listed in {:.2} s", t.as_secs_f64()));
+        tip.push_str(&tr_format!(
+            "\nFunctions listed in {:.2} s",
+            "\nСписок функций получен за {:.2} с",
+            t.as_secs_f64()
+        ));
     }
     if let Some(bytes) = binary.unexplored_bytes {
-        tip.push_str(&format!(
+        tip.push_str(&tr_format!(
             "\n{} not reached by discovery",
+            "\nВне области анализа — {}",
             text::counted(bytes as usize, "executable byte", "executable bytes")
         ));
     }
     if !binary.not_read.is_empty() {
-        tip.push_str(&format!("\nNot read: {}", binary.not_read.join("; ")));
+        tip.push_str(&tr_format!(
+            "\nNot read: {}",
+            "\nНе прочитано — {}",
+            binary.not_read.join("; ")
+        ));
     }
     if let Some(error) = &binary.error {
         let reason = super::file_summary::failure_reason(error);
         let label = failed_label(&name);
         let response = ui
             .add(egui::Label::new(text::caption(&label).color(DARK.bad)).sense(Sense::click()))
-            .on_hover_text(format!("{reason}\n{tip}\nClick to open the log"));
+            .on_hover_text(tr_format!(
+                "{reason}\n{tip}\nClick to open the log",
+                "{reason}\n{tip}\nНажмите, чтобы открыть журнал"
+            ));
         response.widget_info(|| WidgetInfo::labeled(Role::Status, true, &label));
         return response.clicked();
     }
@@ -388,7 +426,7 @@ fn file(ui: &mut Ui, binary: &BinaryState) -> bool {
 
 /// "Failed: notes.txt".
 fn failed_label(name: &str) -> String {
-    format!("Failed: {name}")
+    tr_format!("Failed: {name}", "Ошибка при открытии «{name}»")
 }
 
 /// The analysis words a tab reports, in the toolbar's form: sentence
@@ -396,24 +434,50 @@ fn failed_label(name: &str) -> String {
 /// (that is in the toolbar's tooltip and the Log).
 fn analysis_words(raw: &str) -> String {
     let raw = raw.trim();
+    match raw {
+        "not analyzed" => return tr!("Not analyzed", "Анализ не выполнялся").into(),
+        "analyzing" => return tr!("Analyzing", "Идёт анализ").into(),
+        "analyzed" => return tr!("Analyzed", "Анализ завершён").into(),
+        _ => {}
+    }
     if let Some(rest) = raw.strip_prefix("analyzing ")
         && let Some((counts, unit)) = rest.split_once(' ')
         && let Some((done, total)) = counts.split_once('/')
         && let (Ok(done), Ok(total)) = (done.parse::<usize>(), total.parse::<usize>())
     {
-        return format!("Analyzing {} {unit}", text::progress(done, Some(total)));
+        let progress = text::progress(done, Some(total));
+        return if crate::i18n::russian() && unit == "functions" {
+            format!("Анализ функций · {progress}")
+        } else {
+            tr_format!("Analyzing {progress} {unit}", "Анализ · {progress} {unit}")
+        };
     }
     if raw.starts_with("failed: ") || raw == "failed" {
-        return "Analysis failed".to_owned();
+        return tr!("Analysis failed", "Ошибка анализа").to_owned();
     }
     if raw == "preparing analysis" {
-        return format!("Preparing analysis{}", text::ELLIPSIS);
+        return tr_format!(
+            "Preparing analysis{}",
+            "Подготовка к анализу{}",
+            text::ELLIPSIS
+        );
     }
     if let Some(rest) = raw.strip_prefix("paused (")
         && let Some((reason, totals)) = rest.split_once(')')
     {
         let totals = totals.trim_start_matches(':').trim();
-        let mut words = format!("Analysis paused · {reason}");
+        let reason = match reason {
+            "candidate budget" => tr!(reason, "достигнут лимит функций"),
+            "time budget" => tr!(reason, "истекло время"),
+            "cancelled" => tr!(reason, "отменено пользователем"),
+            "claimed elsewhere" => tr!(reason, "оставшиеся функции обрабатывает другой процесс"),
+            "stalled" => tr!(reason, "нет свободных обработчиков"),
+            other => other,
+        };
+        let mut words = tr_format!(
+            "Analysis paused · {reason}",
+            "Анализ приостановлен · {reason}"
+        );
         if !totals.is_empty() {
             words.push_str(" · ");
             words.push_str(totals);
@@ -421,7 +485,7 @@ fn analysis_words(raw: &str) -> String {
         return words;
     }
     if let Some(totals) = raw.strip_prefix("analyzed: ") {
-        return format!("Analyzed · {totals}");
+        return tr_format!("Analyzed · {totals}", "Анализ завершён · {totals}");
     }
     text::sentence_case(raw)
 }
@@ -479,9 +543,10 @@ fn error_label(ui: &mut Ui, raw: &str) -> Option<ErrorClick> {
             if let Some(detail) = &shown.detail {
                 ui.label(text::code_meta(detail));
             }
-            ui.label(text::caption(
+            ui.label(text::caption(tr!(
                 "Click to open the log, right-click to dismiss",
-            ));
+                "Щелчок открывает журнал, правый щелчок скрывает уведомление"
+            )));
         });
     response.widget_info(|| WidgetInfo::labeled(Role::Status, true, &shown.message));
     if response.clicked() {
@@ -528,9 +593,9 @@ impl Level {
     /// The level column: "Info", "▲ Warn", "⚠ Error".
     pub fn label(self) -> String {
         match self {
-            Level::Info => "Info".to_owned(),
-            Level::Warn => format!("{} Warn", text::WARN_GLYPH),
-            Level::Error => format!("{} Error", text::BAD_GLYPH),
+            Level::Info => tr!("Info", "Сведения").to_owned(),
+            Level::Warn => tr_format!("{} Warn", "{} Предупр.", text::WARN_GLYPH),
+            Level::Error => tr_format!("{} Error", "{} Ошибка", text::BAD_GLYPH),
         }
     }
 
@@ -774,7 +839,7 @@ pub fn log_window(ctx: &Context, state: &AppState, open: &mut bool) {
         .resizable(true)
         .default_size([760.0, 340.0])
         .show(ctx, |ui| {
-            close = widgets::dialog_header(ui, "Log");
+            close = widgets::dialog_header(ui, tr!("Log", "Журнал"));
             log_body(ui, &state.activity);
         });
     if close {
@@ -797,7 +862,7 @@ pub fn log_body(ui: &mut Ui, activity: &Activity) {
             footer(ui, activity, &lines);
         });
     if lines.is_empty() {
-        widgets::empty_state(ui, "Nothing logged yet", None);
+        widgets::empty_state(ui, tr!("Nothing logged yet", "Журнал пока пуст"), None);
         ui.allocate_space(ui.available_size());
     } else {
         table(ui, activity, &lines);
@@ -824,15 +889,18 @@ fn footer(ui: &mut Ui, activity: &Activity, lines: &[LogLine<'_>]) {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let empty = activity.log.is_empty();
             let clear = ui
-                .add_enabled(!empty, widgets::small_action("Clear"))
-                .on_hover_text("Remove these lines from the log");
+                .add_enabled(!empty, widgets::small_action(tr!("Clear", "Очистить")))
+                .on_hover_text(tr!(
+                    "Remove these lines from the log",
+                    "Удалить эти строки из журнала"
+                ));
             widgets::focus_ring(ui, &clear);
             if clear.clicked() {
                 request_clear(ui.ctx(), activity);
             }
             let copy = ui
-                .add_enabled(!empty, widgets::small_action("Copy"))
-                .on_hover_text("Copy the whole log");
+                .add_enabled(!empty, widgets::small_action(tr!("Copy", "Копировать")))
+                .on_hover_text(tr!("Copy the whole log", "Скопировать весь журнал"));
             widgets::focus_ring(ui, &copy);
             if copy.clicked() {
                 copy_all(ui.ctx(), activity);
@@ -845,8 +913,9 @@ fn copy_all(ctx: &Context, activity: &Activity) {
     ctx.copy_text(log_text(activity));
     widgets::flash(
         ctx,
-        format!(
+        tr_format!(
             "Copied {}",
+            "Скопировано — {}",
             text::counted(activity.log.len(), "log line", "log lines")
         ),
     );
@@ -981,9 +1050,9 @@ fn table(ui: &mut Ui, activity: &Activity, lines: &[LogLine<'_>]) {
                 );
                 let mut x = head.left() + pad;
                 for (title, w) in [
-                    ("Time", columns.time),
-                    ("Level", columns.level),
-                    ("Message", columns.message),
+                    (tr!("Time", "Время"), columns.time),
+                    (tr!("Level", "Уровень"), columns.level),
+                    (tr!("Message", "Сообщение"), columns.message),
                 ] {
                     painter.text(
                         pos2(x, head.center().y),
@@ -998,7 +1067,11 @@ fn table(ui: &mut Ui, activity: &Activity, lines: &[LogLine<'_>]) {
                     WidgetInfo::labeled(
                         Role::List,
                         true,
-                        format!("Log, {}", text::counted(lines.len(), "line", "lines")),
+                        tr_format!(
+                            "Log, {}",
+                            "Журнал, {}",
+                            text::counted(lines.len(), "line", "lines")
+                        ),
                     )
                 });
             });
@@ -1014,7 +1087,10 @@ fn table(ui: &mut Ui, activity: &Activity, lines: &[LogLine<'_>]) {
 fn copy_line(ctx: &Context, activity: &Activity, index: usize) {
     if let Some(raw) = activity.log.get(index) {
         ctx.copy_text(parse_line(raw).message.into_owned());
-        widgets::flash(ctx, "Copied the log line");
+        widgets::flash(
+            ctx,
+            tr!("Copied the log line", "Строка журнала скопирована"),
+        );
     }
 }
 
@@ -1022,12 +1098,17 @@ fn copy_line(ctx: &Context, activity: &Activity, index: usize) {
 fn row_menu(response: &Response, activity: &Activity, selected: Option<usize>) {
     response.context_menu(|ui| {
         if let Some(index) = selected
-            && ui.button(text::ui("Copy Line")).clicked()
+            && ui
+                .button(text::ui(tr!("Copy Line", "Копировать строку")))
+                .clicked()
         {
             copy_line(ui.ctx(), activity, index);
             ui.close();
         }
-        if ui.button(text::ui("Copy All")).clicked() {
+        if ui
+            .button(text::ui(tr!("Copy All", "Копировать всё")))
+            .clicked()
+        {
             copy_all(ui.ctx(), activity);
             ui.close();
         }

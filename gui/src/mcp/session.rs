@@ -118,16 +118,16 @@ impl DiscoveryError {
             // `endpoint_fits`: the message names the folder; it goes on its
             // own line instead.
             io::ErrorKind::InvalidInput => (
-                "Session folder path is too long",
+                tr!("Session folder path is too long", "Слишком длинный путь к папке сеансов"),
                 raw.replace(&format!(" {shown}"), ""),
             ),
             io::ErrorKind::InvalidData => (
-                "Session folder is not private",
-                "Zword trusts only a session folder that you own and no one else can read."
+                tr!("Session folder is not private", "Папка сеансов доступна другим пользователям"),
+                tr!("Zword trusts only a session folder that you own and no one else can read.", "Для сеансов подходит только ваша собственная папка, которую никто другой не может читать.")
                     .to_owned(),
             ),
-            io::ErrorKind::PermissionDenied => ("Session folder cannot be read", raw),
-            _ => ("Sessions could not be listed", raw),
+            io::ErrorKind::PermissionDenied => (tr!("Session folder cannot be read", "Не удалось прочитать папку сеансов"), raw),
+            _ => (tr!("Sessions could not be listed", "Не удалось получить список сеансов"), raw),
         };
         Self {
             title: title.to_owned(),
@@ -146,12 +146,20 @@ impl DiscoveryError {
             .collect();
         match lines.as_slice() {
             [] => Self {
-                title: "Sessions could not be listed".into(),
+                title: tr!(
+                    "Sessions could not be listed",
+                    "Не удалось получить список сеансов"
+                )
+                .into(),
                 detail: String::new(),
                 path: None,
             },
             [only] => Self {
-                title: "Sessions could not be listed".into(),
+                title: tr!(
+                    "Sessions could not be listed",
+                    "Не удалось получить список сеансов"
+                )
+                .into(),
                 detail: (*only).to_owned(),
                 path: None,
             },
@@ -198,12 +206,18 @@ fn looks_like_path(text: &str) -> bool {
 
 pub fn find_session(id: &str) -> io::Result<SessionEntry> {
     if !valid_session_id(id) {
-        return Err(invalid("Invalid Zword session ID."));
+        return Err(invalid(tr!(
+            "Invalid Zword session ID.",
+            "Неверный идентификатор сеанса Zword."
+        )));
     }
     let directory = session_directory().ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::NotFound,
-            "Zword state directory is unavailable.",
+            tr!(
+                "Zword state directory is unavailable.",
+                "Папка состояния Zword недоступна."
+            ),
         )
     })?;
     platform::check_directory(&directory)?;
@@ -211,7 +225,10 @@ pub fn find_session(id: &str) -> io::Result<SessionEntry> {
     if !platform::process_is_current_user(entry.pid) {
         return Err(io::Error::new(
             io::ErrorKind::NotFound,
-            "Zword session process is unavailable.",
+            tr!(
+                "Zword session process is unavailable.",
+                "Процесс сеанса Zword недоступен."
+            ),
         ));
     }
     Ok(entry)

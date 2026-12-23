@@ -28,7 +28,7 @@ impl ZwordApp {
                 room + tokens::HEADER_H + tokens::S6,
             ))
             .show(ctx, |ui| {
-                close = widgets::dialog_header(ui, "Keyboard Shortcuts");
+                close = widgets::dialog_header(ui, tr!("Keyboard Shortcuts", "Сочетания клавиш"));
                 // Menus side by side in columns as tall as the room, so
                 // every row is in view; scrolls only in a tiny window.
                 let columns = shortcut_columns(&rows, room);
@@ -60,14 +60,20 @@ impl ZwordApp {
         widgets::dialog("About Zword")
             .open(&mut self.show_about)
             .show(ctx, |ui| {
-                close = widgets::dialog_header(ui, "About Zword");
-                ui.label(text::ui(crate::paths::TITLE));
+                close = widgets::dialog_header(ui, tr!("About Zword", "О программе Zword"));
+                ui.label(text::ui(crate::labels::window_title()));
                 if let Some(info) = &engine {
-                    ui.label(text::ui(format!("Engine {} {}", info.name, info.version)));
+                    ui.label(text::ui(tr_format!(
+                        "Engine {} {}",
+                        "Движок {} {}",
+                        info.name,
+                        info.version
+                    )));
                 }
-                ui.label(text::caption(
+                ui.label(text::caption(tr!(
                     "Talks to zword-mcp only; analyzed files are never executed.",
-                ));
+                    "Клиент работает только с zword-mcp. Анализируемые файлы не запускаются."
+                )));
             });
         self.show_about &= !close;
         let mut close = false;
@@ -75,8 +81,8 @@ impl ZwordApp {
             .open(&mut self.show_help)
             .default_width(HELP_WIDTH)
             .show(ctx, |ui| {
-                close = widgets::dialog_header(ui, "Zword Help");
-                for (title, body) in HELP {
+                close = widgets::dialog_header(ui, tr!("Zword Help", "Справка Zword"));
+                for (title, body) in &help_sections() {
                     ui.label(text::header(*title));
                     ui.add(egui::Label::new(text::ui(*body)).wrap());
                     ui.add_space(tokens::S3);
@@ -144,15 +150,17 @@ fn shortcut_rows(menus: &[menu::Menu]) -> Vec<ShortcutRow> {
         }
     }
     let key = |modifiers, key| shortcuts::native(KeyboardShortcut::new(modifiers, key));
-    rows.push(ShortcutRow::Group("Views and tabs".into()));
+    rows.push(ShortcutRow::Group(
+        tr!("Views and tabs", "Панели и вкладки").into(),
+    ));
     rows.push(ShortcutRow::Key(
-        "Toggle Graph".into(),
+        tr!("Toggle Graph", "Показать или скрыть граф").into(),
         key(Modifiers::NONE, Key::Space),
     ));
     // The tab's own keys (`tab/input.rs`): the focused pane takes the
     // cursor keys; in the function list they browse functions.
     rows.push(ShortcutRow::Key(
-        "Next / Previous Pane".into(),
+        tr!("Next / Previous Pane", "Следующая / предыдущая панель").into(),
         format!(
             "{} / {}",
             key(Modifiers::NONE, Key::Tab),
@@ -160,7 +168,11 @@ fn shortcut_rows(menus: &[menu::Menu]) -> Vec<ShortcutRow> {
         ),
     ));
     rows.push(ShortcutRow::Key(
-        "Move the Cursor in the Pane".into(),
+        tr!(
+            "Move the Cursor in the Pane",
+            "Перемещение курсора по панели"
+        )
+        .into(),
         [
             Key::ArrowUp,
             Key::ArrowDown,
@@ -173,11 +185,11 @@ fn shortcut_rows(menus: &[menu::Menu]) -> Vec<ShortcutRow> {
         .join(" / "),
     ));
     rows.push(ShortcutRow::Key(
-        "Back from a Followed Name".into(),
+        tr!("Back from a Followed Name", "Назад после перехода по имени").into(),
         key(Modifiers::NONE, Key::Escape),
     ));
     rows.push(ShortcutRow::Key(
-        "Next / Previous Tab".into(),
+        tr!("Next / Previous Tab", "Следующая / предыдущая вкладка").into(),
         format!(
             "{} / {}",
             key(Modifiers::CTRL, Key::Tab),
@@ -250,28 +262,45 @@ fn shortcut_table(ui: &mut Ui, column: usize, rows: &[ShortcutRow]) {
 /// The Help window's width; its prose wraps inside it.
 const HELP_WIDTH: f32 = 460.0;
 
-const HELP: &[(&str, &str)] = &[
-    (
-        "Open",
-        "File > Open or drop files on the window. Zword copies each file into a private staging folder and imports the copy; the original is never executed.",
-    ),
-    (
-        "Tabs",
-        "Each file opens in its own tab. Group tabs and give them colors from the tab's context menu or Window > Tab Group / Tab Color. The Files sidebar lists every open file.",
-    ),
-    (
-        "Navigate",
-        "Pick a function on the left. The center shows pseudocode, the right inspector shows disassembly, references, strings, bytes, graph and the IR layers. Back and Forward follow your path.",
-    ),
-    (
-        "Agents",
-        "Attach to a local Zword session from File > Attach to Agent Session or the Agents panel. Renames, comments and navigation appear here. Ask Agent copies only a location prompt.",
-    ),
-    (
-        "Evidence",
-        "The status bar shows the evidence colors. Observed data includes bytes and metadata. Function boundaries, types and pseudocode can be inferred. Partial results can miss matches.",
-    ),
-];
+fn help_sections() -> [(&'static str, &'static str); 5] {
+    [
+        (
+            tr!("Open", "Открытие"),
+            tr!(
+                "File > Open or drop files on the window. Zword copies each file into a private staging folder and imports the copy; the original is never executed.",
+                "Выберите «Файл → Открыть…» или перетащите файлы в окно. Zword помещает копию каждого файла в закрытую временную папку и импортирует её. Оригинал не запускается."
+            ),
+        ),
+        (
+            tr!("Tabs", "Вкладки"),
+            tr!(
+                "Each file opens in its own tab. Group tabs and give them colors from the tab's context menu or Window > Tab Group / Tab Color. The Files sidebar lists every open file.",
+                "Каждый файл открывается в отдельной вкладке. В контекстном меню вкладки или в меню «Окно» можно сгруппировать вкладки и выбрать их цвет. Все открытые файлы видны на панели файлов."
+            ),
+        ),
+        (
+            tr!("Navigate", "Навигация"),
+            tr!(
+                "Pick a function on the left. The center shows pseudocode, the right inspector shows disassembly, references, strings, bytes, graph and the IR layers. Back and Forward follow your path.",
+                "Выберите функцию слева. По центру появится псевдокод, а в инспекторе справа — дизассемблированный код, ссылки, строки, байты, граф и промежуточные представления. Кнопки «Назад» и «Вперёд» перемещают по истории переходов."
+            ),
+        ),
+        (
+            tr!("Agents", "Агенты"),
+            tr!(
+                "Attach to a local Zword session from File > Attach to Agent Session or the Agents panel. Renames, comments and navigation appear here. Ask Agent copies only a location prompt.",
+                "Откройте «Файл → Подключиться к сеансу агента» или панель «Агенты». После подключения к локальному сеансу Zword вы увидите переименования, комментарии и переходы агента. «Спросить агента» копирует только запрос с указанием текущей позиции."
+            ),
+        ),
+        (
+            tr!("Evidence", "Источники данных"),
+            tr!(
+                "The status bar shows the evidence colors. Observed data includes bytes and metadata. Function boundaries, types and pseudocode can be inferred. Partial results can miss matches.",
+                "Цвета в строке состояния показывают происхождение данных. Байты и метаданные читаются из файла. Границы функций, типы и псевдокод могут быть результатом анализа. При неполном анализе часть совпадений может остаться незамеченной."
+            ),
+        ),
+    ]
+}
 
 #[cfg(test)]
 mod tests {

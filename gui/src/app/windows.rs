@@ -551,7 +551,13 @@ impl ZwordApp {
                 if let Some(tab) = self.tabs.get_mut(self.active)
                     && !tab.toggle_pinned_pseudocode()
                 {
-                    widgets::flash(ctx, "Nothing to pin until the pseudocode is in");
+                    widgets::flash(
+                        ctx,
+                        tr!(
+                            "Nothing to pin until the pseudocode is in",
+                            "Псевдокод ещё не готов к закреплению"
+                        ),
+                    );
                 }
                 return true;
             }
@@ -708,7 +714,7 @@ impl ZwordApp {
                 Detachable::Graph => {
                     let name = self.share_graph(ctx, &runtime.graph);
                     if let Some(name) = name {
-                        builder = builder.with_title(format!("Graph — {name}"));
+                        builder = builder.with_title(tr_format!("Graph — {name}", "Граф — {name}"));
                     }
                     show_graph(ctx, builder, runtime.graph.clone());
                 }
@@ -787,7 +793,7 @@ impl ZwordApp {
     ) -> Option<String> {
         let graph = match self.tabs.get_mut(self.active) {
             Some(tab) => tab.graph_window_view(),
-            None => Err("No file is open.".to_owned()),
+            None => Err(tr!("No file is open.", "Нет открытого файла.").to_owned()),
         };
         let mut channel = lock(shared);
         let same = match (&channel.shown.graph, &graph) {
@@ -879,7 +885,11 @@ fn opening_builder(
             ..bounds
         });
     let mut builder = ViewportBuilder::default()
-        .with_title(window.title())
+        .with_title(match window {
+            Detachable::Agents => tr!(window.title(), "Агенты"),
+            Detachable::Log => tr!(window.title(), "Журнал"),
+            Detachable::Graph => tr!(window.title(), "Граф"),
+        })
         .with_min_inner_size(window.min_size())
         .with_inner_size(window.default_size() / zoom);
     if let Some(bounds) = placement.place(monitors, fresh) {

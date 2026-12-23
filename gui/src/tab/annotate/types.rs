@@ -120,7 +120,13 @@ impl TypesState {
     /// A previously requested definition can arrive after typing starts.
     fn editor_available(&self, ctx: &egui::Context) -> bool {
         if self.editor.dirty() || self.editor.saving() {
-            widgets::flash(ctx, "Finish the open type edit first");
+            widgets::flash(
+                ctx,
+                tr!(
+                    "Finish the open type edit first",
+                    "Сначала завершите редактирование типа"
+                ),
+            );
             return false;
         }
         true
@@ -261,13 +267,15 @@ fn field(open: &OpenFunction<'_>, name: &str) -> Option<Classified> {
         .then(|| declared_type(&open.lines, &access.base))
         .flatten()
     else {
-        return Some(Classified::Nothing(format!(
-            "Cannot tell which struct {name} belongs to"
+        return Some(Classified::Nothing(tr_format!(
+            "Cannot tell which struct {name} belongs to",
+            "Не удалось определить структуру, к которой относится {name}"
         )));
     };
     let Some((kind, struct_name)) = struct_name(&ty) else {
-        return Some(Classified::Nothing(format!(
+        return Some(Classified::Nothing(tr_format!(
             "{} is declared as {ty}, not as a struct",
+            "{} объявлен как {ty}. Ожидалась структура",
             access.base
         )));
     };
@@ -350,7 +358,13 @@ pub(super) fn classify(
             name,
         } => {
             let Some(open) = open else {
-                return Classified::Nothing("Open the function to type its variables".into());
+                return Classified::Nothing(
+                    tr!(
+                        "Open the function to type its variables",
+                        "Откройте функцию, чтобы задать типы её переменных"
+                    )
+                    .into(),
+                );
             };
             let name = name.trim();
             if let Some(found) = field(open, name) {
@@ -377,7 +391,10 @@ pub(super) fn classify(
                     },
                     current,
                 ),
-                _ => Classified::Nothing(format!("{name} is not a variable of this function")),
+                _ => Classified::Nothing(tr_format!(
+                    "{name} is not a variable of this function",
+                    "Переменной {name} нет в этой функции"
+                )),
             }
         }
         ItemTarget::Line { text, .. } => match (open, Prototype::parse(text)) {
@@ -385,10 +402,20 @@ pub(super) fn classify(
                 signature(open.entry, &prototype.name)
             }
             _ => Classified::Nothing(
-                "Set Type works on a variable, a parameter, a function or a global".into(),
+                tr!(
+                    "Set Type works on a variable, a parameter, a function or a global",
+                    "Тип можно задать для переменной, параметра, функции или глобального объекта"
+                )
+                .into(),
             ),
         },
-        ItemTarget::String { .. } => Classified::Nothing("A string's type is not set here".into()),
+        ItemTarget::String { .. } => Classified::Nothing(
+            tr!(
+                "A string's type is not set here",
+                "Здесь нельзя задать тип строки"
+            )
+            .into(),
+        ),
     }
 }
 
@@ -531,7 +558,10 @@ impl Tab {
                 true
             }
             Some(Classified::Nothing(reason)) => {
-                self.state.activity.log(format!("Rename {name}: {reason}"));
+                self.state.activity.log(tr_format!(
+                    "Rename {name}: {reason}",
+                    "Переименование {name} невозможно ({reason})"
+                ));
                 false
             }
             _ => false,
@@ -554,16 +584,26 @@ impl Tab {
                     Some(row) if row.editable() && row.source != TypeSource::Builtin => {
                         self.types_event(ctx, TypesEvent::Edit(row))
                     }
-                    Some(_) => {
-                        widgets::flash(ctx, "Set Type works on a function, a variable or a global")
-                    }
-                    None => widgets::flash(ctx, "Select a type first"),
+                    Some(_) => widgets::flash(
+                        ctx,
+                        tr!(
+                            "Set Type works on a function, a variable or a global",
+                            "Тип можно задать для функции, переменной или глобального объекта"
+                        ),
+                    ),
+                    None => widgets::flash(ctx, tr!("Select a type first", "Сначала выберите тип")),
                 }
                 true
             }
             DetailPanel::Globals => {
                 let Some(address) = self.details.globals.selected() else {
-                    widgets::flash(ctx, "Select a global first");
+                    widgets::flash(
+                        ctx,
+                        tr!(
+                            "Select a global first",
+                            "Сначала выберите глобальный объект"
+                        ),
+                    );
                     return true;
                 };
                 let name = self
@@ -729,10 +769,14 @@ impl Tab {
                         row.decl.clone(),
                     );
                 }
-                Ok(_) => widgets::flash(ctx, "The type is not stored"),
-                Err(message) => {
-                    widgets::flash(ctx, format!("The type could not be read: {message}"))
-                }
+                Ok(_) => widgets::flash(ctx, tr!("The type is not stored", "Тип не сохранён")),
+                Err(message) => widgets::flash(
+                    ctx,
+                    tr_format!(
+                        "The type could not be read: {message}",
+                        "Не удалось прочитать тип ({message})"
+                    ),
+                ),
             }
         }
         if let Some(written) = self.annotate.types.editor.window(ctx, &worker) {
@@ -854,18 +898,30 @@ impl Tab {
             Ok(Reverted::Conflict(reason)) => {
                 self.annotate.queued.clear();
                 let verb = verb.to_lowercase();
-                widgets::flash(ctx, format!("Cannot {verb}: {reason}"));
-                self.state.activity.log(format!(
+                widgets::flash(
+                    ctx,
+                    tr_format!("Cannot {verb}: {reason}", "Невозможно {verb} ({reason})"),
+                );
+                self.state.activity.log(tr_format!(
                     "Cannot {verb} ({}): {reason}. Nothing was changed.",
+                    "Невозможно {verb} ({}) по причине «{reason}». Изменений нет.",
                     change.label
                 ));
             }
             Err(message) => {
                 self.annotate.queued.clear();
-                widgets::flash(ctx, format!("{verb} failed: {message}"));
-                self.state
-                    .activity
-                    .log(format!("{verb} failed ({}): {message}", change.label));
+                widgets::flash(
+                    ctx,
+                    tr_format!(
+                        "{verb} failed: {message}",
+                        "Сбой команды «{verb}» ({message})"
+                    ),
+                );
+                self.state.activity.log(tr_format!(
+                    "{verb} failed ({}): {message}",
+                    "Сбой команды «{verb}» для {} ({message})",
+                    change.label
+                ));
                 self.annotate.types.put_back(direction, change);
                 return;
             }

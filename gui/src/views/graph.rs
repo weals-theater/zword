@@ -152,11 +152,10 @@ pub fn show(
     let code_size = text::code_font(ui.style()).size;
     let header = header(ui, graph, &layout, viewport, code_size);
     if graph.blocks.is_empty() {
-        let message = graph
-            .warnings
-            .first()
-            .map(String::as_str)
-            .unwrap_or("The saved graph has no blocks to display.");
+        let message = graph.warnings.first().map(String::as_str).unwrap_or(tr!(
+            "The saved graph has no blocks to display.",
+            "В сохранённом графе нет блоков для отображения."
+        ));
         widgets::empty_state(ui, message, None);
         return None;
     }
@@ -170,8 +169,9 @@ pub fn show(
         WidgetInfo::labeled(
             Role::Canvas,
             true,
-            format!(
+            tr_format!(
                 "Control-flow graph, {}",
+                "Граф потока управления · {}",
                 text::counted(graph.blocks.len(), "block", "blocks")
             ),
         )
@@ -284,7 +284,11 @@ pub fn show(
         let (address, tip) = match row {
             Some(row) => {
                 let instruction = &block.instructions[row];
-                let mut tip = format!("Select instruction at {}", text::addr(instruction.address));
+                let mut tip = tr_format!(
+                    "Select instruction at {}",
+                    "Выбрать инструкцию по адресу {}",
+                    text::addr(instruction.address)
+                );
                 if row_text(instruction, layout.addr_digits).1 {
                     tip.push_str(&format!("\n{}", instruction.text));
                 }
@@ -292,7 +296,11 @@ pub fn show(
             }
             None => (
                 block.address,
-                format!("Select block at {}", text::addr(block.address)),
+                tr_format!(
+                    "Select block at {}",
+                    "Выбрать блок по адресу {}",
+                    text::addr(block.address)
+                ),
             ),
         };
         if response.clicked() {
@@ -332,10 +340,10 @@ fn header(
                 // so their text shares a baseline.
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(text::caption("Inferred").color(DARK.inferred))
+                    ui.label(text::caption(tr!("Inferred", "Вывод")).color(DARK.inferred))
                         .on_hover_text(
-                            "Control flow is inferred. Block addresses and \
-                             instructions are observed, from the saved graph.",
+                            tr!("Control flow is inferred. Block addresses and \
+                             instructions are observed, from the saved graph.", "Поток управления восстановлен анализом. Адреса блоков и инструкции взяты из сохранённого графа."),
                         );
                     if graph.status != Status::Missing {
                         status_badge(ui, &graph.status);
@@ -347,15 +355,13 @@ fn header(
                     )));
                     if hidden_blocks > 0 {
                         ui.label(
-                            text::caption(format!(
-                                "{} {} omitted",
+                            text::caption(tr_format!("{} {} omitted", "{} Пропущено · {}",
                                 text::WARN_GLYPH,
                                 text::counted(hidden_blocks, "block", "blocks")
                             ))
                             .color(DARK.warn),
                         )
-                        .on_hover_text(format!(
-                            "The graph has {}; the view holds the first {}.",
+                        .on_hover_text(tr_format!("The graph has {}; the view holds the first {}.", "Всего в графе · {}. Показаны первые {}.",
                             text::counted(graph.total_blocks, "block", "blocks"),
                             text::grouped(GRAPH_BLOCK_LIMIT as u64),
                         ));
@@ -367,7 +373,7 @@ fn header(
                             "external links",
                         )))
                         .on_hover_text(
-                            "Successors outside this function's saved graph, such as tail jumps.",
+                            tr!("Successors outside this function's saved graph, such as tail jumps.", "Переходы за пределы графа функции, например хвостовые вызовы."),
                         );
                     }
                     if !graph.warnings.is_empty() {
@@ -378,15 +384,15 @@ fn header(
             |ui| {
                 ui.horizontal(|ui| {
                     let fit = ui
-                        .add(widgets::small_action("Fit"))
-                        .on_hover_text("Fit the whole graph to the canvas.")
+                        .add(widgets::small_action(tr!("Fit", "Вписать")))
+                        .on_hover_text(tr!("Fit the whole graph to the canvas.", "Уместить граф в окне."))
                         .clicked();
                     // The reset shows only away from full size, so the
                     // header never reads "100% 100%".
                     let actual_size = (zoom - 1.0).abs() > 0.005
                         && ui
                             .add(widgets::small_action("100%"))
-                            .on_hover_text("Show the code at its full size.")
+                            .on_hover_text(tr!("Show the code at its full size.", "Показать код в исходном масштабе."))
                             .clicked();
                     ui.label(text::caption(zoom_label(zoom)))
                         .on_hover_text(zoom_hint(code_size * zoom));
@@ -411,8 +417,9 @@ fn header(
             );
         }
         if graph.warnings.len() > LISTED_WARNINGS {
-            ui.label(text::caption(format!(
+            ui.label(text::caption(tr_format!(
                 "and {} more",
+                "и ещё {}",
                 text::grouped((graph.warnings.len() - LISTED_WARNINGS) as u64)
             )))
             .on_hover_text(graph.warnings[LISTED_WARNINGS..].join("\n"));
@@ -433,14 +440,17 @@ fn warnings_label(ui: &mut Ui, graph: &GraphDocument, viewport: &mut GraphViewpo
             .map(String::as_str)
             .collect();
         let more = count.saturating_sub(LISTED_WARNINGS);
-        let tail = format!("and {} more", text::grouped(more as u64));
+        let tail = tr_format!("and {} more", "и ещё {}", text::grouped(more as u64));
         if more > 0 {
             lines.push(&tail);
         }
         let action = if viewport.show_warnings {
-            "Click to hide the list."
+            tr!("Click to hide the list.", "Нажмите, чтобы скрыть список.")
         } else {
-            "Click to list them under the header."
+            tr!(
+                "Click to list them under the header.",
+                "Нажмите, чтобы показать список под заголовком."
+            )
         };
         format!("{}\n\n{action}", lines.join("\n"))
     };
@@ -480,9 +490,10 @@ fn zoom_label(zoom: f32) -> String {
 }
 
 fn zoom_hint(points: f32) -> String {
-    format!(
+    tr_format!(
         "Zoom. Code is {points:.0} pt here; below {TITLES_ONLY_BELOW:.0} pt cards show \
          their addresses only. Drag or scroll to pan; pinch or {} scroll to zoom.",
+        "Шрифт кода — {points:.0} пт. При размере меньше {TITLES_ONLY_BELOW:.0} пт видны только адреса. Перетаскивайте или прокручивайте для перемещения. Меняйте масштаб жестом или прокруткой с {}.",
         zoom_modifier()
     )
 }
@@ -700,7 +711,7 @@ fn draw_card(
         DARK.observed,
     );
     if card.entry {
-        push(&mut title, "  Entry", &mono, DARK.text_muted);
+        push(&mut title, tr!("  Entry", "  Вход"), &mono, DARK.text_muted);
     }
     let galley = painter.layout_job(title);
     painter.galley(

@@ -312,10 +312,10 @@ impl TypesView {
                 let what = row_title(&row);
                 Some(TypesEvent::Written(Written {
                     binary_id,
-                    label: format!("Remove {what}"),
+                    label: tr_format!("Remove {what}", "Удалить {what}"),
                     steps: write.steps,
                     revision: write.revision,
-                    notice: format!("Removed {what}"),
+                    notice: tr_format!("Removed {what}", "Удалено · {what}"),
                     warning: None,
                     global: (row.kind == TypeKind::Global)
                         .then_some(row.address)
@@ -324,7 +324,11 @@ impl TypesView {
             }
             Ok(_) => {
                 self.stale = true;
-                self.remove_error = Some(format!("{} was not stored any more.", row_title(&row)));
+                self.remove_error = Some(tr_format!(
+                    "{} was not stored any more.",
+                    "Объект «{}» уже удалён.",
+                    row_title(&row)
+                ));
                 None
             }
             Err(message) => {
@@ -343,7 +347,14 @@ impl TypesView {
         cx: &ListContext<'_>,
     ) -> Option<TypesEvent> {
         let Some((generation, binary_id)) = binary else {
-            widgets::empty_state(ui, "Open a binary to see its types.", None);
+            widgets::empty_state(
+                ui,
+                tr!(
+                    "Open a binary to see its types.",
+                    "Откройте файл для просмотра типов."
+                ),
+                None,
+            );
             return None;
         };
         let ctx = ui.ctx().clone();
@@ -362,7 +373,9 @@ impl TypesView {
             let mut retry = false;
             ui.horizontal(|ui| {
                 error_line(ui, &message);
-                retry = ui.add(widgets::small_action("Retry")).clicked();
+                retry = ui
+                    .add(widgets::small_action(tr!("Retry", "Повторить")))
+                    .clicked();
             });
             if retry {
                 self.request(&ctx, worker, binary_id, offset);
@@ -377,7 +390,12 @@ impl TypesView {
                 if let Some(next) = self.next
                     && self.pending.is_none()
                     && self.error.is_none()
-                    && ui.add(widgets::small_action("Load next page")).clicked()
+                    && ui
+                        .add(widgets::small_action(tr!(
+                            "Load next page",
+                            "Загрузить следующую страницу"
+                        )))
+                        .clicked()
                 {
                     self.request(&ctx, worker, binary_id, next);
                 }
@@ -390,11 +408,11 @@ impl TypesView {
             } else if self.first_reply_ready() && self.error.is_none() {
                 let message = match (&self.message, self.applied.is_empty()) {
                     (Some(message), _) => message.clone(),
-                    (None, false) => format!("No types match \u{201c}{}\u{201d}.", self.applied),
+                    (None, false) => tr_format!("No types match \u{201c}{}\u{201d}.", "Нет типов по запросу «{}».", self.applied),
                     (None, true) if self.filter == TypeFilter::All => {
-                        "No types are stored. New Type… defines one; Set Type… (Y) applies one to a variable, a function or a global.".to_owned()
+                        tr!("No types are stored. New Type… defines one; Set Type… (Y) applies one to a variable, a function or a global.", "Типов пока нет. Создайте тип через «Новый тип…». Команда «Задать тип…» (Y) применяет его к переменной или функции.").to_owned()
                     }
-                    (None, true) => format!("No {} are stored.", self.filter.label().to_lowercase()),
+                    (None, true) => tr_format!("No {} are stored.", "Нет сохранённых записей с фильтром «{}».", self.filter.label().to_lowercase()),
                 };
                 ui.add(egui::Label::new(text::caption(message).color(DARK.text_muted)).wrap());
             }
@@ -449,8 +467,11 @@ impl TypesView {
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 new = ui
-                    .add(widgets::small_action("New Type…"))
-                    .on_hover_text("Write a struct, union, enum or typedef in C")
+                    .add(widgets::small_action(tr!("New Type…", "Новый тип…")))
+                    .on_hover_text(tr!(
+                        "Write a struct, union, enum or typedef in C",
+                        "Описать struct, union, enum или typedef на C"
+                    ))
                     .clicked();
             });
         });
@@ -474,7 +495,10 @@ impl TypesView {
         let mut now = false;
         let output = egui::TextEdit::singleline(&mut self.search)
             .id(ui.make_persistent_id("types_search"))
-            .hint_text(text::caption("Search types by name"))
+            .hint_text(text::caption(tr!(
+                "Search types by name",
+                "Поиск типов по имени"
+            )))
             .font(egui::TextStyle::Monospace)
             .desired_width(ui.available_width())
             .show(ui);
@@ -522,54 +546,70 @@ impl TypesView {
         let source_width = TypeSource::ALL
             .iter()
             .map(|source| source_text(*source))
-            .chain(["Source".to_owned()])
+            .chain([tr!("Source", "Источник").to_owned()])
             .map(|label| measure.caption(ui, &label))
             .fold(0.0, f32::max);
         let columns = [
             ListColumn::new(
-                "Kind",
+                tr!("Kind", "Вид"),
                 Col::fixed(
                     measure
-                        .caption(ui, "debug file")
-                        .max(measure.caption(ui, "Kind")),
+                        .caption(ui, tr!("debug file", "отладка"))
+                        .max(measure.caption(ui, tr!("Kind", "Вид"))),
                 ),
             ),
             // A function's name whole before who stored it: By leaves
             // first, then Size; the provenance mark stays longest.
             ListColumn::new(
-                "Name",
+                tr!("Name", "Имя"),
                 Col::flex(
                     measure.mono(widest) + tokens::S4,
                     measure.mono(widest.clamp(10, NAME_MIN_CHARS)),
                 ),
             ),
-            ListColumn::new("Size", Col::fixed(measure.mono(6)).optional(2)).numeric(),
-            ListColumn::new("Source", Col::fixed(source_width).optional(3)),
             ListColumn::new(
-                "By",
-                Col::fixed(measure.caption(ui, "agent name")).optional(1),
+                tr!("Size", "Размер"),
+                Col::fixed(measure.mono(6)).optional(2),
+            )
+            .numeric(),
+            ListColumn::new(
+                tr!("Source", "Источник"),
+                Col::fixed(source_width).optional(3),
+            ),
+            ListColumn::new(
+                tr!("By", "Автор"),
+                Col::fixed(measure.caption(ui, tr!("agent name", "имя агента"))).optional(1),
             ),
         ];
         let rows = &self.rows;
         let mut own: Option<(usize, OwnEntry)> = None;
-        let own_width = measure.caption(ui, "Copy Declaration") + tokens::S6;
+        let own_width =
+            measure.caption(ui, tr!("Copy Declaration", "Копировать объявление")) + tokens::S6;
         let mut own_menu = |ui: &mut Ui, index: usize| {
             let Some(row) = rows.get(index) else {
                 return;
             };
             if row.editable()
                 && row.source != TypeSource::Builtin
-                && ui.button(text::ui("Edit…")).clicked()
+                && ui.button(text::ui(tr!("Edit…", "Изменить…"))).clicked()
             {
                 own = Some((index, OwnEntry::Edit));
             }
-            if set_type_applies(row) && ui.button(text::ui("Set Type…")).clicked() {
+            if set_type_applies(row)
+                && ui
+                    .button(text::ui(tr!("Set Type…", "Задать тип…")))
+                    .clicked()
+            {
                 own = Some((index, OwnEntry::SetType));
             }
-            if ui.button(text::ui("Copy Declaration")).clicked() {
+            if ui
+                .button(text::ui(tr!("Copy Declaration", "Копировать объявление")))
+                .clicked()
+            {
                 own = Some((index, OwnEntry::CopyDecl));
             }
-            if row.removable() && ui.button(text::ui("Remove…")).clicked() {
+            if row.removable() && ui.button(text::ui(tr!("Remove…", "Удалить…"))).clicked()
+            {
                 own = Some((index, OwnEntry::Remove));
             }
         };
@@ -636,7 +676,11 @@ impl TypesView {
                     ctx.copy_text(decl);
                     widgets::flash(
                         ctx,
-                        format!("Copied the declaration of {}", row.display_name()),
+                        tr_format!(
+                            "Copied the declaration of {}",
+                            "Скопировано объявление {}",
+                            row.display_name()
+                        ),
                     );
                 }
             }
@@ -696,15 +740,23 @@ impl TypesView {
         ui.horizontal(|ui| {
             if row.editable()
                 && row.source != TypeSource::Builtin
-                && ui.add(widgets::small_action("Edit…")).clicked()
+                && ui
+                    .add(widgets::small_action(tr!("Edit…", "Изменить…")))
+                    .clicked()
             {
                 event = Some(TypesEvent::Edit(row.clone()));
             }
-            if set_type_applies(&row) && ui.add(widgets::small_action("Set Type…")).clicked() {
+            if set_type_applies(&row)
+                && ui
+                    .add(widgets::small_action(tr!("Set Type…", "Задать тип…")))
+                    .clicked()
+            {
                 event = Some(TypesEvent::SetType(row.clone()));
             }
             if let Some(address) = row.address
-                && ui.add(widgets::small_action("Go To")).clicked()
+                && ui
+                    .add(widgets::small_action(tr!("Go To", "Перейти")))
+                    .clicked()
             {
                 event = Some(TypesEvent::GoTo {
                     address,
@@ -712,13 +764,20 @@ impl TypesView {
                         .then_some(address),
                 });
             }
-            if row.removable() && ui.add(widgets::small_action("Remove…")).clicked() {
+            if row.removable()
+                && ui
+                    .add(widgets::small_action(tr!("Remove…", "Удалить…")))
+                    .clicked()
+            {
                 self.ask_remove(row.clone());
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 source_mark(ui, row.source);
                 if let Some(revision) = row.revision {
-                    ui.label(text::caption(format!("revision {revision}")).color(DARK.text_weak));
+                    ui.label(
+                        text::caption(tr_format!("revision {revision}", "версия {revision}"))
+                            .color(DARK.text_weak),
+                    );
                 }
             });
         });
@@ -770,7 +829,13 @@ impl TypesView {
     ) -> Option<TypesEvent> {
         let removing = self.removing.is_some();
         let keys = self.focused;
-        let pressed = widgets::confirm_buttons(ui, "Cancel", "Remove", !removing, keys);
+        let pressed = widgets::confirm_buttons(
+            ui,
+            tr!("Cancel", "Отмена"),
+            tr!("Remove", "Удалить"),
+            !removing,
+            keys,
+        );
         let escape = keys
             && widgets::is_front_dialog(ui)
             && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
@@ -779,12 +844,21 @@ impl TypesView {
         }
         let undo = crate::shortcuts::native(crate::shortcuts::UNDO);
         let note = if row.kind.is_definition() {
-            format!("Types and signatures that use it keep its name; Undo ({undo}) puts it back.")
+            tr_format!(
+                "Types and signatures that use it keep its name; Undo ({undo}) puts it back.",
+                "Имя останется в связанных типах и сигнатурах. Для восстановления нажмите {undo}."
+            )
         } else {
-            format!("The pseudocode shows the engine's own type again; Undo ({undo}) puts it back.")
+            tr_format!(
+                "The pseudocode shows the engine's own type again; Undo ({undo}) puts it back.",
+                "В псевдокоде снова отобразится тип, определённый движком. Для восстановления нажмите {undo}."
+            )
         };
         ui.label(text::caption(note).color(DARK.text_muted));
-        ui.label(text::ui(format!("Remove {}?", row_title(&row))).color(DARK.text_strong));
+        ui.label(
+            text::ui(tr_format!("Remove {}?", "Удалить {}?", row_title(&row)))
+                .color(DARK.text_strong),
+        );
         match pressed {
             Some(widgets::DialogButton::Primary) => {
                 self.remove_error = None;
@@ -809,13 +883,16 @@ impl TypesView {
 /// "struct conn", "function report", "global f_reverse".
 pub fn row_title(row: &TypeRow) -> String {
     match row.kind {
-        TypeKind::Variable => format!(
+        TypeKind::Variable => tr_format!(
             "the type of {} in {}",
+            "тип {} в {}",
             row.display_name(),
             row.address.map_or_else(String::new, text::addr)
         ),
-        TypeKind::Signature => format!("the signature of {}", row.display_name()),
-        TypeKind::Global => format!("the type of {}", row.display_name()),
+        TypeKind::Signature => {
+            tr_format!("the signature of {}", "сигнатуру {}", row.display_name())
+        }
+        TypeKind::Global => tr_format!("the type of {}", "тип {}", row.display_name()),
         kind => format!("{} {}", kind.label(), row.display_name()),
     }
 }

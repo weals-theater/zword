@@ -78,9 +78,13 @@ pub(super) fn load(
         }
     }
     let Some(summary) = summary else {
-        index
-            .notes
-            .push("No segment table: addresses are not checked.".into());
+        index.notes.push(
+            tr!(
+                "No segment table: addresses are not checked.",
+                "Нет таблицы сегментов. Адреса не проверяются."
+            )
+            .into(),
+        );
         return Ok(index);
     };
     let segments = Segments::from_summary(&summary);
@@ -94,9 +98,14 @@ pub(super) fn load(
             Ok((rows, more)) => {
                 index.symbols.extend(rows);
                 if more {
-                    index.notes.push(format!(
+                    index.notes.push(tr_format!(
                         "Only the first {} are searched.",
-                        if exports { "exports" } else { "imports" }
+                        "Поиск только по началу таблицы {}.",
+                        if exports {
+                            tr!("exports", "экспорта")
+                        } else {
+                            tr!("imports", "импорта")
+                        }
                     ));
                 }
             }

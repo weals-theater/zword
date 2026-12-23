@@ -124,7 +124,7 @@ pub fn sections(
                 .collect();
             if !pinned.is_empty() {
                 out.push(Section {
-                    title: "Pinned".into(),
+                    title: tr!("Pinned", "Закреплено").into(),
                     color: None,
                     rows: pinned,
                 });
@@ -151,9 +151,9 @@ pub fn sections(
             if !rest.is_empty() {
                 out.push(Section {
                     title: if out.is_empty() {
-                        "Open".into()
+                        tr!("Open", "Открытые").into()
                     } else {
-                        "Ungrouped".into()
+                        tr!("Ungrouped", "Без группы").into()
                     },
                     color: None,
                     rows: rest,
@@ -163,11 +163,10 @@ pub fn sections(
         Arrange::Folders => {
             let mut folders: BTreeMap<String, Vec<usize>> = BTreeMap::new();
             for &i in &visible {
-                let folder = rows[i]
-                    .path
-                    .as_deref()
-                    .and_then(Path::parent)
-                    .map_or_else(|| "Agent sessions".to_owned(), |f| folder_label(f, home));
+                let folder = rows[i].path.as_deref().and_then(Path::parent).map_or_else(
+                    || tr!("Agent sessions", "Сеансы агентов").to_owned(),
+                    |f| folder_label(f, home),
+                );
                 folders.entry(folder).or_default().push(i);
             }
             for (title, mut members) in folders {
@@ -206,8 +205,11 @@ pub fn show_with(
     mut tab_actions: Option<&mut Vec<StripAction>>,
 ) -> Vec<FilesAction> {
     let mut actions = Vec::new();
-    widgets::pane_header(ui, "Files", &text::grouped(rows.len() as u64));
-    let arrangements = [(Arrange::Groups, "Groups"), (Arrange::Folders, "Folders")];
+    widgets::pane_header(ui, tr!("Files", "Файлы"), &text::grouped(rows.len() as u64));
+    let arrangements = [
+        (Arrange::Groups, tr!("Groups", "Группы")),
+        (Arrange::Folders, tr!("Folders", "Папки")),
+    ];
     if let Some(pick) =
         widgets::tab_row(ui, "files_arrange", TabVariant::Sub, &arrangements, arrange)
         && pick != arrange
@@ -217,7 +219,7 @@ pub fn show_with(
     ui.add_space(tokens::S2);
     ui.add(
         egui::TextEdit::singleline(&mut state.filter)
-            .hint_text("Filter files")
+            .hint_text(tr!("Filter files", "Фильтр файлов"))
             .desired_width(f32::INFINITY),
     );
     ui.add_space(tokens::S2);
@@ -249,7 +251,10 @@ pub fn show_with(
         .auto_shrink([false, false])
         .show(ui, |ui| {
             if sections.is_empty() {
-                ui.label(text::caption("No open file matches."));
+                ui.label(text::caption(tr!(
+                    "No open file matches.",
+                    "Подходящих открытых файлов нет."
+                )));
             }
             for section in &sections {
                 let holds_active = section.rows.iter().any(|&i| rows[i].active);
@@ -416,7 +421,11 @@ fn row(
         right -= badge_w + tokens::S2;
     }
     if context.arrange == Arrange::Folders && row.pinned {
-        let galley = painter.layout_no_wrap("Pinned".to_owned(), fonts::caption(), DARK.text_muted);
+        let galley = painter.layout_no_wrap(
+            tr!("Pinned", "Закреплено").to_owned(),
+            fonts::caption(),
+            DARK.text_muted,
+        );
         right -= galley.size().x;
         painter.galley(
             pos2(right, center_y(galley.size().y)),
@@ -483,11 +492,11 @@ fn row(
 /// padding, menu margins and a gap.
 fn tab_menu_width(ctx: &egui::Context) -> f32 {
     let widest = [
-        "Close Tab",
-        "Close Other Tabs",
-        "Unpin Tab",
-        "Color",
-        "Group",
+        tr!("Close Tab", "Закрыть вкладку"),
+        tr!("Close Other Tabs", "Закрыть другие вкладки"),
+        tr!("Unpin Tab", "Открепить вкладку"),
+        tr!("Color", "Цвет"),
+        tr!("Group", "Группа"),
     ]
     .into_iter()
     .map(|label| {
@@ -513,29 +522,34 @@ fn row_tooltip(row: &FileRow) -> String {
         .as_ref()
         .map_or_else(|| row.label.clone(), |path| path.display().to_string());
     if row.session {
-        tip.push_str("\nFollows an agent session");
+        tip.push_str(tr!(
+            "\nFollows an agent session",
+            "\nСледит за сеансом агента"
+        ));
     }
     if row.state != TabState::Live {
         tip.push('\n');
         tip.push_str(&row.state.describe());
     }
     if row.agents > 0 {
-        tip.push_str(&format!(
+        tip.push_str(&tr_format!(
             "\n{} on this file",
+            "\nАгенты для этого файла — {}",
             text::counted(row.agents, "agent", "agents")
         ));
     }
     if row.unread > 0 {
-        tip.push_str(&format!(
+        tip.push_str(&tr_format!(
             "\n{} since you last looked",
+            "\nС последнего просмотра — {}",
             text::counted(row.unread, "agent edit", "agent edits")
         ));
     }
     if let Some(color) = row.color {
-        tip.push_str(&format!("\nTag: {}", color.label()));
+        tip.push_str(&tr_format!("\nTag: {}", "\nМетка — {}", color.label()));
     }
     if row.pinned {
-        tip.push_str("\nPinned");
+        tip.push_str(tr!("\nPinned", "\nЗакреплено"));
     }
     tip
 }

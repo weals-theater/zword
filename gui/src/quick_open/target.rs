@@ -23,14 +23,19 @@ pub(super) enum Expr {
 }
 
 /// The prompt shown when Go to has nothing to go to.
-pub(super) const EMPTY: &str = "Enter an address, a name, name+0x10, or off and a file offset.";
+pub(super) fn empty_prompt() -> &'static str {
+    tr!(
+        "Enter an address, a name, name+0x10, or off and a file offset.",
+        "Введите адрес, имя, имя+0x10 или off и смещение в файле."
+    )
+}
 
 /// Parse `input` as Go to reads it. Numbers are hexadecimal, with or
 /// without `0x`, as IDA reads them.
 pub(super) fn parse(input: &str) -> Result<Expr, String> {
     let input = input.trim();
     if input.is_empty() {
-        return Err(EMPTY.into());
+        return Err(empty_prompt().into());
     }
     if let Some(offset) = file_offset(input) {
         return offset.map(Expr::Offset);
@@ -39,13 +44,16 @@ pub(super) fn parse(input: &str) -> Result<Expr, String> {
         .strip_prefix("0x")
         .or_else(|| input.strip_prefix("0X"))
     {
-        return hex_number(digits)
-            .map(Expr::Address)
-            .ok_or_else(|| format!("{input} is not a hexadecimal address."));
+        return hex_number(digits).map(Expr::Address).ok_or_else(|| {
+            tr_format!(
+                "{input} is not a hexadecimal address.",
+                "Ожидался шестнадцатеричный адрес, получено «{input}»."
+            )
+        });
     }
     let (name, delta) = split_delta(input);
     if name.is_empty() {
-        return Err(EMPTY.into());
+        return Err(empty_prompt().into());
     }
     Ok(Expr::Name {
         name: name.to_owned(),
@@ -69,7 +77,13 @@ fn file_offset(input: &str) -> Option<Result<u64, String>> {
     }
     let digits = rest.trim_start_matches(|c: char| c.is_whitespace() || c == ':');
     let digits = digits.strip_prefix("0x").unwrap_or(digits);
-    Some(hex_number(digits).ok_or_else(|| "Enter a hexadecimal file offset after off.".to_owned()))
+    Some(hex_number(digits).ok_or_else(|| {
+        tr!(
+            "Enter a hexadecimal file offset after off.",
+            "После off введите шестнадцатеричное смещение в файле."
+        )
+        .to_owned()
+    }))
 }
 
 fn hex_number(digits: &str) -> Option<u64> {
@@ -210,14 +224,16 @@ impl Segments {
                 .checked_sub(segment.start)
                 .is_some_and(|delta| delta < segment.span)
         }) else {
-            return Err(format!(
+            return Err(tr_format!(
                 "{} is not in a mapped segment.",
+                "Адрес {} не входит ни в один отображённый сегмент.",
                 text::addr(address)
             ));
         };
         if !segment.accessible {
-            return Err(format!(
+            return Err(tr_format!(
                 "{} is in {}, which maps no accessible memory.",
+                "Адрес {} находится в {}, где нет доступной памяти.",
                 text::addr(address),
                 segment.name
             ));
@@ -249,7 +265,12 @@ impl Segments {
                     .then(|| segment.start.checked_add(delta))
                     .flatten()
             })
-            .ok_or_else(|| format!("No segment loads file offset 0x{offset:x}."))
+            .ok_or_else(|| {
+                tr_format!(
+                    "No segment loads file offset 0x{offset:x}.",
+                    "Смещение 0x{offset:x} в файле не входит ни в один загруженный сегмент."
+                )
+            })
     }
 }
 
@@ -309,7 +330,7 @@ pub(super) mod tests {
         assert!(matches!(parse("foo-bar"), Ok(Expr::Name { delta: 0, .. })));
         // IDA reads what follows a sign as hex: a-b is a minus 0xb.
         assert!(matches!(parse("a-b"), Ok(Expr::Name { delta: -0xb, .. })));
-        assert_eq!(parse("   "), Err(EMPTY.into()));
+        assert_eq!(parse("   "), Err(empty_prompt().into()));
         assert_eq!(displace(0x10, -0x20), None);
         assert_eq!(displace(0x10, 0x20), Some(0x30));
     }

@@ -173,8 +173,11 @@ impl Worker {
                     .collect()
             };
             let cut: Vec<&str> = [
-                (comments.cut, "address comments"),
-                (globals.cut, "global names"),
+                (
+                    comments.cut,
+                    tr!("address comments", "комментариев к адресам"),
+                ),
+                (globals.cut, tr!("global names", "глобальных имён")),
             ]
             .into_iter()
             .filter_map(|(cut, what)| cut.then_some(what))
@@ -186,15 +189,20 @@ impl Worker {
                     comments: Arc::new(by_address(&comments)),
                     globals: Arc::new(by_address(&globals)),
                     partial: (!cut.is_empty()).then(|| {
-                        format!(
+                        tr_format!(
                             "Only the first {WIDE_LIMIT} {} are shown.",
-                            cut.join(" and ")
+                            "Показаны только первые {WIDE_LIMIT} {}.",
+                            cut.join(tr!(" and ", " и "))
                         )
                     }),
                 }),
             });
         }
-        Err("The annotations kept changing while they were read.".into())
+        Err(tr!(
+            "The annotations kept changing while they were read.",
+            "Во время чтения аннотации постоянно менялись."
+        )
+        .into())
     }
 
     /// Apply `edits` (by the user) against the `expected` revision. If the
@@ -221,7 +229,7 @@ impl Worker {
                 AnnotateReply::Failed(message) => return Err(message),
                 AnnotateReply::Conflict { .. } => {
                     if attempt > 0 || base.is_empty() {
-                        return Err(CONFLICT.into());
+                        return Err(conflict_message().into());
                     }
                     // Only retry the exact revision whose values we checked.
                     // A malformed conflict may omit its revision entirely.
@@ -229,7 +237,7 @@ impl Worker {
                 }
             }
         }
-        Err(CONFLICT.into())
+        Err(conflict_message().into())
     }
 
     /// Undo or redo one change: write `edits` only while every entry in
@@ -298,7 +306,11 @@ impl Worker {
                 },
             }
         }
-        Err("The annotations kept changing while this was written. Try again.".into())
+        Err(tr!(
+            "The annotations kept changing while this was written. Try again.",
+            "При сохранении аннотации изменились. Повторите попытку."
+        )
+        .into())
     }
 
     /// Whether every entry in `base` holds its value, all read at one
@@ -329,7 +341,11 @@ impl Worker {
             }
             return Ok(Held::Yes(revision.unwrap_or_default()));
         }
-        Err("The annotations kept changing while they were read.".into())
+        Err(tr!(
+            "The annotations kept changing while they were read.",
+            "Во время чтения аннотации постоянно менялись."
+        )
+        .into())
     }
 
     /// Every entry `query` lists, up to `limit`. `None` when the set
@@ -390,7 +406,7 @@ enum Held {
 fn verified_revision(held: Held) -> Result<u64, String> {
     match held {
         Held::Yes(revision) => Ok(revision),
-        Held::Changed(_) => Err(CONFLICT.into()),
+        Held::Changed(_) => Err(conflict_message().into()),
     }
 }
 
@@ -399,7 +415,7 @@ fn an_annotation_retry_uses_only_the_revision_checked_by_the_read() {
     assert_eq!(verified_revision(Held::Yes(17)).unwrap(), 17);
     assert_eq!(
         verified_revision(Held::Changed("edited".into())).unwrap_err(),
-        CONFLICT
+        conflict_message()
     );
 }
 
@@ -537,18 +553,18 @@ impl Author {
             self.agent,
         ) {
             (Some(name), _) => name,
-            (None, true) => "Agent",
-            (None, false) => "User",
+            (None, true) => tr!("Agent", "Агент"),
+            (None, false) => tr!("User", "Вы"),
         }
     }
 
     /// For tooltips: "birch (an agent)", "User".
     pub fn describe(&self) -> String {
         match (&self.name, self.agent) {
-            (Some(_), true) => format!("{} (an agent)", self.label()),
-            (Some(_), false) => format!("{} (a user)", self.label()),
-            (None, true) => "An agent that gave no name".into(),
-            (None, false) => "A user".into(),
+            (Some(_), true) => tr_format!("{} (an agent)", "{} (агент)", self.label()),
+            (Some(_), false) => tr_format!("{} (a user)", "{} (пользователь)", self.label()),
+            (None, true) => tr!("An agent that gave no name", "Агент без имени").into(),
+            (None, false) => tr!("A user", "Пользователь").into(),
         }
     }
 }
@@ -697,10 +713,15 @@ pub fn earlier_value(
 ) -> Result<Option<Value>, String> {
     if revertible_kind(&entry.kind).is_none() {
         return Err(if entry.kind == FUNCTION_DEFINITION {
-            "Function starts are changed with Define Function, not reverted here.".into()
+            tr!(
+                "Function starts are changed with Define Function, not reverted here.",
+                "Используйте команду определения функции, чтобы изменить её начало."
+            )
+            .into()
         } else {
-            format!(
+            tr_format!(
                 "Zword cannot revert {} entries.",
+                "Zword не может отменить записи типа {}.",
                 entry.kind.replace('_', " ")
             )
         });
@@ -714,7 +735,11 @@ pub fn earlier_value(
         .first()
         .is_none_or(|row| row.revision != entry.revision)
     {
-        return Err("Its history does not show this change; list the changes again.".into());
+        return Err(tr!(
+            "Its history does not show this change; list the changes again.",
+            "Изменения нет в истории. Обновите список."
+        )
+        .into());
     }
     let skip = match scope {
         RevertScope::One => 1,
@@ -727,7 +752,11 @@ pub fn earlier_value(
         return if history.complete {
             Ok(None)
         } else {
-            Err("Its earlier value is older than the history Zword reads.".into())
+            Err(tr!(
+                "Its earlier value is older than the history Zword reads.",
+                "Предыдущее значение старше доступной части истории."
+            )
+            .into())
         };
     };
     let Some(value) = &earlier.value else {
@@ -741,7 +770,11 @@ pub fn earlier_value(
         _ => false,
     };
     if cut {
-        return Err("Its earlier value is longer than the history shows; edit it by hand.".into());
+        return Err(tr!(
+            "Its earlier value is longer than the history shows; edit it by hand.",
+            "История показывает предыдущее значение не целиком. Измените его вручную."
+        )
+        .into());
     }
     Ok(Some(value.clone()))
 }
@@ -797,7 +830,11 @@ impl Worker {
             });
             return Ok(read);
         }
-        Err("The annotations kept changing while they were read.".into())
+        Err(tr!(
+            "The annotations kept changing while they were read.",
+            "Во время чтения аннотации постоянно менялись."
+        )
+        .into())
     }
 
     /// The history of `entry` from its own revision down, read until it
@@ -873,8 +910,12 @@ impl Worker {
 }
 
 /// The edited entry changed since the editor opened.
-const CONFLICT: &str =
-    "This annotation was changed elsewhere since the editor opened. Reload to see the change.";
+fn conflict_message() -> &'static str {
+    tr!(
+        "This annotation was changed elsewhere since the editor opened. Reload to see the change.",
+        "Аннотация изменилась после открытия редактора. Перезагрузите её для просмотра изменений."
+    )
+}
 
 #[cfg(test)]
 mod tests {

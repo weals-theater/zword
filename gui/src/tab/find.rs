@@ -34,8 +34,8 @@ impl FindPane {
 
     fn hint(self) -> &'static str {
         match self {
-            FindPane::Pseudocode => "Find in pseudocode",
-            FindPane::Disassembly => "Find in disassembly",
+            FindPane::Pseudocode => tr!("Find in pseudocode", "Найти в псевдокоде"),
+            FindPane::Disassembly => tr!("Find in disassembly", "Найти в ассемблерном коде"),
         }
     }
 }

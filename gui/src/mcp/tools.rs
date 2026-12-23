@@ -48,14 +48,14 @@ impl Status {
 
     pub fn label(&self) -> &str {
         match self {
-            Status::Complete => "complete",
-            Status::Partial => "partial",
-            Status::NotFound => "not found",
-            Status::Unsupported => "unsupported",
-            Status::Failed => "failed",
-            Status::Preparing => "preparing",
-            Status::Busy => "busy",
-            Status::Missing => "unknown",
+            Status::Complete => tr!("complete", "готово"),
+            Status::Partial => tr!("partial", "частично"),
+            Status::NotFound => tr!("not found", "не найдено"),
+            Status::Unsupported => tr!("unsupported", "не поддерживается"),
+            Status::Failed => tr!("failed", "ошибка"),
+            Status::Preparing => tr!("preparing", "подготовка"),
+            Status::Busy => tr!("busy", "занято"),
+            Status::Missing => tr!("unknown", "неизвестно"),
             Status::Other(s) => s,
         }
     }
@@ -139,11 +139,13 @@ pub fn partial_reasons(reply: &Value) -> Vec<String> {
     if out.is_empty()
         && let Some(sources) = reply["partial"].as_array()
     {
-        out.extend(
-            sources
-                .iter()
-                .map(|s| format!("{}: incomplete", s.as_str().unwrap_or("?"))),
-        );
+        out.extend(sources.iter().map(|s| {
+            tr_format!(
+                "{}: incomplete",
+                "{} · неполные данные",
+                s.as_str().unwrap_or("?")
+            )
+        }));
     }
     out.iter().map(|reason| text::label(reason)).collect()
 }
@@ -158,7 +160,11 @@ fn describe_reason(reason: &Value) -> String {
                 parts.push(state.to_string());
             }
             if let Some(bounded) = map.get("bounded_by") {
-                parts.push(format!("bounded by {}", compact_list(bounded)));
+                parts.push(tr_format!(
+                    "bounded by {}",
+                    "ограничение — {}",
+                    compact_list(bounded)
+                ));
             }
             if let Some(reasons) = map.get("reasons").and_then(Value::as_array) {
                 let names: Vec<String> = reasons
@@ -172,7 +178,9 @@ fn describe_reason(reason: &Value) -> String {
                                 .unwrap_or("reason");
                             let detail = o.get("warning").and_then(Value::as_str);
                             match (o.get("bytes").and_then(Value::as_u64), detail) {
-                                (Some(bytes), _) => format!("{kind} ({bytes} bytes)"),
+                                (Some(bytes), _) => {
+                                    tr_format!("{kind} ({bytes} bytes)", "{kind} ({bytes} байт)")
+                                }
                                 (None, Some(text)) if kind == "warning" => text.to_string(),
                                 (None, Some(text)) => format!("{kind}: {text}"),
                                 (None, None) => kind.to_string(),
@@ -327,8 +335,9 @@ impl ListFunctions {
     pub const MAX_ROWS: usize = 1024 * Self::MAX_LIMIT;
 
     pub(crate) fn limit_message() -> String {
-        format!(
+        tr_format!(
             "The desktop list shows the first {} functions in address order.",
+            "Показаны первые {} функций по порядку адресов.",
             Self::MAX_ROWS
         )
     }
@@ -473,37 +482,59 @@ impl FunctionPage {
 
     fn read_rows(&mut self, reply: &Value) -> Result<(), &'static str> {
         if self.status == Status::Missing {
-            return Err("Missing function list status.");
+            return Err(tr!(
+                "Missing function list status.",
+                "В ответе нет статуса списка функций."
+            ));
         }
         let rows = reply
             .get("functions")
             .unwrap_or(&reply["rows"])
             .as_array()
-            .ok_or("Missing function rows.")?;
+            .ok_or(tr!(
+                "Missing function rows.",
+                "В ответе нет строк с функциями."
+            ))?;
         if rows.len() > ListFunctions::MAX_LIMIT {
-            return Err("Too many rows in a function page.");
+            return Err(tr!(
+                "Too many rows in a function page.",
+                "На странице слишком много функций."
+            ));
         }
         for row in rows {
-            let row = FunctionRow::parse(row).ok_or("Invalid function address.")?;
+            let row = FunctionRow::parse(row)
+                .ok_or(tr!("Invalid function address.", "Неверный адрес функции."))?;
             if self
                 .rows
                 .last()
                 .is_some_and(|last| last.address >= row.address)
             {
-                return Err("Duplicate or out-of-order function address.");
+                return Err(tr!(
+                    "Duplicate or out-of-order function address.",
+                    "Адрес функции повторяется или нарушен порядок адресов."
+                ));
             }
             self.rows.push(row);
         }
-        let offset = page_number(&reply["offset"]).ok_or("Invalid function page offset.")?;
-        let total = self.total.ok_or("Invalid function count.")?;
-        let end = offset
-            .checked_add(rows.len())
-            .ok_or("Function page overflow.")?;
+        let offset = page_number(&reply["offset"]).ok_or(tr!(
+            "Invalid function page offset.",
+            "Неверное смещение страницы функций."
+        ))?;
+        let total = self
+            .total
+            .ok_or(tr!("Invalid function count.", "Неверное число функций."))?;
+        let end = offset.checked_add(rows.len()).ok_or(tr!(
+            "Function page overflow.",
+            "Переполнение страницы функций."
+        ))?;
         if end > total
             || (end < total && (rows.is_empty() || self.next_offset != Some(end)))
             || (end == total && !reply["next_offset"].is_null())
         {
-            return Err("Incomplete or inconsistent function page.");
+            return Err(tr!(
+                "Incomplete or inconsistent function page.",
+                "Страница функций неполна или содержит противоречивые данные."
+            ));
         }
         Ok(())
     }
@@ -1353,8 +1384,9 @@ impl StringPage {
         let mut warnings = page_warnings(reply);
         warnings.extend(string_list(&reply["index"]["warnings"]));
         if let Some(stop) = reply.get("stopped").filter(|value| !value.is_null()) {
-            warnings.push(format!(
+            warnings.push(tr_format!(
                 "String search stopped early ({})",
+                "Поиск строк прерван ({})",
                 text::label(&describe_reason(stop))
             ));
         }
@@ -1494,11 +1526,19 @@ impl FunctionAnnotations {
                 [] => Ok((None, None)),
                 [row] if row["kind"] == kind => {
                     if row["value_truncated"] == true {
-                        return Err("Cannot edit a truncated annotation.".to_owned());
+                        return Err(tr!(
+                            "Cannot edit a truncated annotation.",
+                            "Нельзя изменить усечённую аннотацию."
+                        )
+                        .to_owned());
                     }
                     let value = required_text(row, "value")?;
                     if value.len() > text::MAX_VALUE_BYTES {
-                        return Err("Annotation exceeds the editor's size limit.".to_owned());
+                        return Err(tr!(
+                            "Annotation exceeds the editor's size limit.",
+                            "Размер аннотации превышает лимит редактора."
+                        )
+                        .to_owned());
                     }
                     Ok((Some(value.to_owned()), row["by"].as_str().map(text::label)))
                 }
@@ -1507,9 +1547,11 @@ impl FunctionAnnotations {
         };
         let revision = required_number(rename, "revision")?;
         if required_number(comment, "revision")? != revision {
-            return Err(
-                "Annotations changed while loading. Reopen the editor to reload them.".into(),
-            );
+            return Err(tr!(
+                "Annotations changed while loading. Reopen the editor to reload them.",
+                "Аннотации изменились во время загрузки. Откройте редактор заново."
+            )
+            .into());
         }
         let (rename, rename_by) = entry(rename, FUNCTION_NAME)?;
         let (comment, comment_by) = entry(comment, FUNCTION_COMMENT)?;
@@ -1808,9 +1850,13 @@ impl AnnotationPage {
                 .iter()
                 .map(|row| {
                     if row["value_truncated"] == true {
-                        return Err("Cannot edit a truncated annotation.");
+                        return Err(tr!(
+                            "Cannot edit a truncated annotation.",
+                            "Нельзя изменить усечённую аннотацию."
+                        ));
                     }
-                    let entry = AnnotationEntry::parse(row).ok_or("Invalid annotation entry.")?;
+                    let entry = AnnotationEntry::parse(row)
+                        .ok_or(tr!("Invalid annotation entry.", "Некорректная аннотация."))?;
                     if entry.kind.len() > text::MAX_VALUE_BYTES
                         || entry.key.len() > text::MAX_VALUE_BYTES
                         || entry.value.len() > text::MAX_VALUE_BYTES
@@ -1819,7 +1865,10 @@ impl AnnotationPage {
                             .as_ref()
                             .is_some_and(|pin| pin.len() > text::MAX_VALUE_BYTES)
                     {
-                        return Err("Annotation exceeds the editor's size limit.");
+                        return Err(tr!(
+                            "Annotation exceeds the editor's size limit.",
+                            "Размер аннотации превышает лимит редактора."
+                        ));
                     }
                     Ok(entry)
                 })

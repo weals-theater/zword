@@ -238,8 +238,10 @@ impl Tab {
                 let address = location_address(location);
                 let label = match (location.function, address) {
                     (Some(entry), Some(address)) => self.label_in(entry, address),
-                    (None, Some(address)) => format!("Data at {}", text::addr(address)),
-                    (_, None) => format!("{} view", location.panel.label()),
+                    (None, Some(address)) => {
+                        tr_format!("Data at {}", "Данные по адресу {}", text::addr(address))
+                    }
+                    (_, None) => tr_format!("{} view", "Панель «{}»", location.panel.label()),
                 };
                 HistoryEntry { label, address }
             })
@@ -469,7 +471,7 @@ impl Tab {
             // entry reads name-0x4), as that place showed it.
             let label = match location.function {
                 Some(entry) => self.label_in(entry, address),
-                None => format!("Data at {}", text::addr(address)),
+                None => tr_format!("Data at {}", "Данные по адресу {}", text::addr(address)),
             };
             recent.push(Recent {
                 address,
@@ -634,7 +636,13 @@ impl Tab {
             ItemAction::StepInto => self.step_into(ctx),
             ItemAction::Decompile => match address {
                 Some(address) => self.decompile_at(ctx, address),
-                None => widgets::flash(ctx, "This item has no address to decompile"),
+                None => widgets::flash(
+                    ctx,
+                    tr!(
+                        "This item has no address to decompile",
+                        "У этого элемента нет адреса для декомпиляции"
+                    ),
+                ),
             },
             ItemAction::Rename => {
                 self.handle_item(ItemAction::Rename, &target);
@@ -700,14 +708,32 @@ impl Tab {
                     });
                     super::input::show_rail(ctx, crate::rails::Rail::Inspector);
                 } else {
-                    widgets::flash(ctx, "No containing function is known for this address");
+                    widgets::flash(
+                        ctx,
+                        tr!(
+                            "No containing function is known for this address",
+                            "Для этого адреса не найдена функция"
+                        ),
+                    );
                 }
             }
             ItemAction::AskAgent => match self.item_prompt(&target) {
-                Some(prompt) => {
-                    copy_text(ctx, prompt, "Copied a prompt to paste into an agent".into())
-                }
-                None => widgets::flash(ctx, "No agent session to ask about this file"),
+                Some(prompt) => copy_text(
+                    ctx,
+                    prompt,
+                    tr!(
+                        "Copied a prompt to paste into an agent",
+                        "Запрос скопирован. Вставьте его в чат с агентом"
+                    )
+                    .into(),
+                ),
+                None => widgets::flash(
+                    ctx,
+                    tr!(
+                        "No agent session to ask about this file",
+                        "Для этого файла нет сеанса с агентом"
+                    ),
+                ),
             },
         }
     }
@@ -724,7 +750,10 @@ impl Tab {
         match action {
             ItemAction::CopyAddress => {
                 let address = text::addr(target.address()?);
-                Some((address.clone(), format!("Copied {address}")))
+                Some((
+                    address.clone(),
+                    tr_format!("Copied {address}", "Скопировано {address}"),
+                ))
             }
             ItemAction::CopyName => {
                 let name = match target {
@@ -733,7 +762,7 @@ impl Tab {
                     }
                     other => self.address_label(other.address()?),
                 };
-                let notice = format!("Copied \u{201c}{name}\u{201d}");
+                let notice = tr_format!("Copied \u{201c}{name}\u{201d}", "Скопировано «{name}»");
                 Some((name, notice))
             }
             ItemAction::CopyLine => {
@@ -748,7 +777,8 @@ impl Tab {
                         .instruction_row(*address)
                         .unwrap_or_else(|| text::addr(*address)),
                 };
-                (!line.is_empty()).then(|| (line, "Copied line".to_owned()))
+                (!line.is_empty())
+                    .then(|| (line, tr!("Copied line", "Строка скопирована").to_owned()))
             }
             _ => None,
         }

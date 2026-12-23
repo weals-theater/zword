@@ -257,10 +257,12 @@ impl Tab {
             let mut dismiss = false;
             egui::Panel::top("agent_note").show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(text::caption("Agent note"));
+                    ui.label(text::caption(tr!("Agent note", "Заметка агента")));
                     ui.add(egui::Label::new(text::ui(note)).truncate())
                         .on_hover_text(note);
-                    dismiss = ui.add(widgets::small_action("Dismiss")).clicked();
+                    dismiss = ui
+                        .add(widgets::small_action(tr!("Dismiss", "Закрыть")))
+                        .clicked();
                 });
             });
             if dismiss {
@@ -281,7 +283,10 @@ impl Tab {
                     if view.selected_line.is_some() || view.selected_instruction.is_some() {
                         disassembly::selection_summary(ui, view);
                     } else {
-                        ui.label(text::caption("No selection").color(DARK.text_weak));
+                        ui.label(
+                            text::caption(tr!("No selection", "Ничего не выбрано"))
+                                .color(DARK.text_weak),
+                        );
                     }
                 });
         }
@@ -341,7 +346,13 @@ impl Tab {
                         file_summary::show(ui, &title, &rows, &file_summary::hint());
                     } else {
                         ui.centered_and_justified(|ui| {
-                            ui.label(text::ui("Open or drop a binary").color(DARK.text_muted));
+                            ui.label(
+                                text::ui(tr!(
+                                    "Open or drop a binary",
+                                    "Откройте файл или перетащите его сюда"
+                                ))
+                                .color(DARK.text_muted),
+                            );
                         });
                     }
                 });
@@ -357,27 +368,46 @@ impl Tab {
             .unwrap_or_default();
         let meta = self.find_meta(ui, find::FindPane::Pseudocode, meta);
         let pinned = self.pinned_pseudocode();
-        let (graph, pin) = code_pane_header(ui, "Pseudocode", &meta, focused, |ui| {
-            ui.label(text::caption("Inferred").color(DARK.inferred))
-                .on_hover_text("Pseudocode is inferred from the observed bytes.");
-            let graph = ui
-                .add(widgets::small_action("Graph"))
-                .on_hover_text(format!("Show the graph here ({})", space_hint()))
-                .clicked();
-            let pin = ui
-                .add(widgets::small_action(if pinned { "Repin" } else { "Pin" }))
+        let (graph, pin) = code_pane_header(
+            ui,
+            tr!("Pseudocode", "Псевдокод"),
+            &meta,
+            focused,
+            |ui| {
+                ui.label(text::caption(tr!("Inferred", "Вывод")).color(DARK.inferred))
+                    .on_hover_text(tr!(
+                        "Pseudocode is inferred from the observed bytes.",
+                        "Декомпилятор восстановил псевдокод по байтам файла."
+                    ));
+                let graph = ui
+                    .add(widgets::small_action(tr!("Graph", "Граф")))
+                    .on_hover_text(tr_format!(
+                        "Show the graph here ({})",
+                        "Показать граф здесь ({})",
+                        space_hint()
+                    ))
+                    .clicked();
+                let pin = ui
+                .add(widgets::small_action(if pinned { tr!("Repin", "Обновить") } else { tr!("Pin", "Закрепить") }))
                 .on_hover_text(
-                    "Keep this function's pseudocode below while you browse (View > Pin Pseudocode)",
+                    tr!("Keep this function's pseudocode below while you browse (View > Pin Pseudocode)", "Оставить псевдокод этой функции внизу при переходе к другим функциям"),
                 )
                 .clicked();
-            (graph, pin)
-        });
+                (graph, pin)
+            },
+        );
         if graph {
             self.toggle_graph_main();
             return;
         }
         if pin && !self.pin_open_function() {
-            widgets::flash(ui.ctx(), "Nothing to pin until the pseudocode is in");
+            widgets::flash(
+                ui.ctx(),
+                tr!(
+                    "Nothing to pin until the pseudocode is in",
+                    "Закрепить можно после загрузки псевдокода"
+                ),
+            );
         }
         self.find_bar(ui, find::FindPane::Pseudocode);
         self.refresh_names_map();
@@ -461,16 +491,21 @@ impl Tab {
         // inset the inspector's copy has.
         ui.painter().rect_filled(ui.max_rect(), 0.0, DARK.bg_panel);
         let focused = self.panes.focus == Pane::Pseudocode && !self.pinned_has_keys();
-        let (back, window) = code_pane_header(ui, "Graph", "", focused, |ui| {
+        let (back, window) = code_pane_header(ui, tr!("Graph", "Граф"), "", focused, |ui| {
             let back = ui
-                .add(widgets::small_action("Pseudocode"))
-                .on_hover_text(format!("Show the pseudocode ({})", space_hint()))
+                .add(widgets::small_action(tr!("Pseudocode", "Псевдокод")))
+                .on_hover_text(tr_format!(
+                    "Show the pseudocode ({})",
+                    "Показать псевдокод ({})",
+                    space_hint()
+                ))
                 .clicked();
             let window = ui
-                .add(widgets::small_action("Window"))
-                .on_hover_text(
+                .add(widgets::small_action(tr!("Window", "Окно")))
+                .on_hover_text(tr!(
                     "Show the graph in its own window (Window > Graph in Separate Window)",
-                )
+                    "Открыть граф в отдельном окне"
+                ))
                 .clicked();
             (back, window)
         });
@@ -677,7 +712,7 @@ impl Tab {
             .default_width(510.0)
             .max_height(540.0)
             .show(ctx, |ui| {
-                close = style::dialog_header(ui, "Details");
+                close = style::dialog_header(ui, tr!("Details", "Подробности"));
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
@@ -688,8 +723,11 @@ impl Tab {
                             if let Some(symbol) = symbol.as_deref() {
                                 ui.add(
                                     egui::Label::new(
-                                        text::caption(format!("Symbol {symbol}"))
-                                            .color(DARK.observed),
+                                        text::caption(tr_format!(
+                                            "Symbol {symbol}",
+                                            "Символ {symbol}"
+                                        ))
+                                        .color(DARK.observed),
                                     )
                                     .wrap(),
                                 );
@@ -700,8 +738,12 @@ impl Tab {
                             function_list::index_details(ui, binary);
                         }
                         match panel {
-                            DetailPanel::References => references.diagnostics(ui, "References"),
-                            DetailPanel::Strings => strings.diagnostics(ui, "String search"),
+                            DetailPanel::References => {
+                                references.diagnostics(ui, tr!("References", "Ссылки"))
+                            }
+                            DetailPanel::Strings => {
+                                strings.diagnostics(ui, tr!("String search", "Поиск строк"))
+                            }
                             _ => {}
                         }
                     });
@@ -838,7 +880,11 @@ impl Tab {
     ) -> Result<(Arc<GraphDocument>, Option<u64>, String), String> {
         let Some(view) = self.state.view.as_ref() else {
             self.panes.graph_window = None;
-            return Err("Select a function to see its graph.".into());
+            return Err(tr!(
+                "Select a function to see its graph.",
+                "Выберите функцию, чтобы увидеть её граф."
+            )
+            .into());
         };
         let selected = view.selected_instruction;
         let entry = function_entry(view);
@@ -867,7 +913,7 @@ impl Tab {
                 Ok((graph, selected, name))
             }
             Document::Ready(Err(error)) => Err(text::error_text(error).message),
-            Document::Loading => Err("Reading the graph…".into()),
+            Document::Loading => Err(tr!("Reading the graph…", "Чтение графа…").into()),
             Document::Idle => Err(
                 if self
                     .state
@@ -875,9 +921,12 @@ impl Tab {
                     .as_ref()
                     .is_some_and(|view| view.pseudocode_loading)
                 {
-                    "Decompiling…".into()
+                    tr!("Decompiling…", "Декомпиляция…").into()
                 } else {
-                    format!("No saved graph for {name}.")
+                    tr_format!(
+                        "No saved graph for {name}.",
+                        "Для {name} нет сохранённого графа."
+                    )
                 },
             ),
         }

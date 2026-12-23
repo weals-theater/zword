@@ -366,7 +366,7 @@ impl Default for DiffPane {
     fn default() -> Self {
         Self {
             binary: None,
-            own_label: "This tab".into(),
+            own_label: tr!("This tab", "Эта вкладка").into(),
             partner: None,
             partner_names: PeerNames::default(),
             this_side: Which::Old,
@@ -428,13 +428,15 @@ impl DiffPane {
         }
         if let Some(partner) = self.partner.clone() {
             match self.peers.iter().find(|peer| peer.uid == partner.uid) {
-                None => self.drop_diff(format!(
+                None => self.drop_diff(tr_format!(
                     "\u{201c}{}\u{201d} was closed, so the diff was closed.",
+                    "Вкладка «{}» закрыта, сравнение завершено.",
                     partner.label
                 )),
                 Some(peer) => match &peer.binary_id {
-                    Some(id) if *id != partner.binary_id => self.drop_diff(format!(
+                    Some(id) if *id != partner.binary_id => self.drop_diff(tr_format!(
                         "\u{201c}{}\u{201d} opened another file, so the diff was closed.",
+                        "На вкладке «{}» открыт другой файл, сравнение завершено.",
                         partner.label
                     )),
                     _ => {
@@ -450,13 +452,20 @@ impl DiffPane {
             match self.peers.iter().find(|peer| peer.uid == uid).cloned() {
                 None => {
                     self.opening = None;
-                    self.notice = Some("The tab picked was closed before it opened.".into());
+                    self.notice = Some(
+                        tr!(
+                            "The tab picked was closed before it opened.",
+                            "Выбранная вкладка закрылась до загрузки."
+                        )
+                        .into(),
+                    );
                 }
                 Some(peer) if peer.binary_id.is_some() => self.pick(&peer),
                 Some(peer) if peer.failed => {
                     self.opening = None;
-                    self.notice = Some(format!(
+                    self.notice = Some(tr_format!(
                         "\u{201c}{}\u{201d} could not open its file.",
+                        "Не удалось открыть файл на вкладке «{}».",
                         peer.label
                     ));
                 }
@@ -471,7 +480,13 @@ impl DiffPane {
             return;
         }
         if self.binary.is_some() && (self.partner.is_some() || self.opening.is_some()) {
-            self.drop_diff("This tab opened another file, so the diff was closed.".into());
+            self.drop_diff(
+                tr!(
+                    "This tab opened another file, so the diff was closed.",
+                    "На этой вкладке открыт другой файл, сравнение завершено."
+                )
+                .into(),
+            );
         }
         self.binary = Some(binary.to_owned());
     }
@@ -659,11 +674,12 @@ impl DiffPane {
     /// What picking a tab does: which build this tab is, after any Swap.
     fn picker_explainer(&self) -> String {
         let (this, picked) = match self.this_side {
-            Which::Old => ("old", "new"),
-            Which::New => ("new", "old"),
+            Which::Old => (tr!("old", "старая"), tr!("new", "новая")),
+            Which::New => (tr!("new", "новая"), tr!("old", "старая")),
         };
-        format!(
+        tr_format!(
             "\u{201c}{}\u{201d} is the {this} build; the tab picked is the {picked} one.",
+            "«{}» — {this} сборка, выбранная вкладка — {picked}.",
             self.own_label
         )
     }
@@ -860,7 +876,14 @@ impl DiffPane {
         cx: &ListContext<'_>,
     ) -> Option<DiffAction> {
         let Some(binary) = binary else {
-            widgets::empty_state(ui, "Open a binary to compare it with another build.", None);
+            widgets::empty_state(
+                ui,
+                tr!(
+                    "Open a binary to compare it with another build.",
+                    "Откройте файл, чтобы сравнить его с другой сборкой."
+                ),
+                None,
+            );
             return None;
         };
         self.note_binary(binary);
@@ -900,7 +923,9 @@ impl DiffPane {
             let mut retry = false;
             ui.horizontal(|ui| {
                 error_line(ui, &message);
-                retry = ui.add(widgets::small_action("Retry")).clicked();
+                retry = ui
+                    .add(widgets::small_action(tr!("Retry", "Повторить")))
+                    .clicked();
             });
             if retry {
                 self.request_page(&ctx, worker, shown, offset);
@@ -916,7 +941,12 @@ impl DiffPane {
                 if let Some(next) = pages.next
                     && pages.pending.is_none()
                     && pages.error.is_none()
-                    && ui.add(widgets::small_action("Load next page")).clicked()
+                    && ui
+                        .add(widgets::small_action(tr!(
+                            "Load next page",
+                            "Загрузить следующую страницу"
+                        )))
+                        .clicked()
                 {
                     self.request_page(&ctx, worker, shown, next);
                 }
@@ -931,7 +961,10 @@ impl DiffPane {
                     .as_ref()
                     .is_some_and(|meta| !meta.partial.is_empty())
                 {
-                    message.push_str(" The diff is partial, so this is not proof of none.");
+                    message.push_str(tr!(
+                        " The diff is partial, so this is not proof of none.",
+                        " Сравнение неполное, возможны пропуски."
+                    ));
                 }
                 widgets::empty_state(ui, &message, None);
             }
@@ -943,12 +976,15 @@ impl DiffPane {
     /// The tabs to compare with, as a list: Enter or a double-click picks.
     fn picker(&mut self, ui: &mut Ui, cx: &ListContext<'_>) {
         ui.horizontal(|ui| {
-            widgets::subheader(ui, "Compare With");
+            widgets::subheader(ui, tr!("Compare With", "Сравнить с"));
             if self.partner.is_some()
                 && ui
                     .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.add(widgets::small_action("Cancel"))
-                            .on_hover_text("Keep the diff shown (Esc)")
+                        ui.add(widgets::small_action(tr!("Cancel", "Отмена")))
+                            .on_hover_text(tr!(
+                                "Keep the diff shown (Esc)",
+                                "Оставить текущее сравнение (Esc)"
+                            ))
                             .clicked()
                     })
                     .inner
@@ -966,11 +1002,12 @@ impl DiffPane {
                 .peers
                 .iter()
                 .find(|peer| peer.uid == uid)
-                .map_or("the tab", |peer| peer.label.as_str());
+                .map_or(tr!("the tab", "вкладка"), |peer| peer.label.as_str());
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label(text::caption(format!(
+                ui.label(text::caption(tr_format!(
                     "Opening \u{201c}{label}\u{201d} to compare with it{}",
+                    "Открытие «{label}» для сравнения{}",
                     text::ELLIPSIS
                 )));
             });
@@ -979,7 +1016,10 @@ impl DiffPane {
         if self.peers.is_empty() {
             widgets::empty_state(
                 ui,
-                "Open another build of this program in a tab to compare with it.",
+                tr!(
+                    "Open another build of this program in a tab to compare with it.",
+                    "Для сравнения откройте другую сборку этой программы в новой вкладке."
+                ),
                 None,
             );
             return;
@@ -988,8 +1028,8 @@ impl DiffPane {
         let command = self.picker.apply(&keys, self.peers.len());
         let measure = Measure::new(ui);
         let state_width = measure
-            .caption(ui, "Not opened yet")
-            .max(measure.caption(ui, "State"));
+            .caption(ui, tr!("Not opened yet", "Ещё не открыто"))
+            .max(measure.caption(ui, tr!("State", "Состояние")));
         let widest = self
             .peers
             .iter()
@@ -997,9 +1037,18 @@ impl DiffPane {
             .max()
             .unwrap_or(8);
         let columns = [
-            ListColumn::new("Tab", Col::flex(measure.mono(widest), measure.mono(10))),
-            ListColumn::new("Build", Col::fixed(measure.mono(16)).optional(2)),
-            ListColumn::new("State", Col::fixed(state_width).optional(1)),
+            ListColumn::new(
+                tr!("Tab", "Вкладка"),
+                Col::flex(measure.mono(widest), measure.mono(10)),
+            ),
+            ListColumn::new(
+                tr!("Build", "Сборка"),
+                Col::fixed(measure.mono(16)).optional(2),
+            ),
+            ListColumn::new(
+                tr!("State", "Состояние"),
+                Col::fixed(state_width).optional(1),
+            ),
         ];
         let peers = &self.peers;
         let out = list_table_with(
@@ -1026,17 +1075,17 @@ impl DiffPane {
                             cell(
                                 ui,
                                 text::code_meta(id.get(..16).unwrap_or(id)).color(DARK.observed),
-                                Some(&format!("Binary {id}")),
+                                Some(&tr_format!("Binary {id}", "Файл {id}")),
                             );
                         }
                     }
                     _ => {
                         let (state, color) = if peer.failed {
-                            ("Failed", DARK.bad)
+                            (tr!("Failed", "Ошибка"), DARK.bad)
                         } else if peer.binary_id.is_none() {
-                            ("Not opened yet", DARK.text_muted)
+                            (tr!("Not opened yet", "Ещё не открыто"), DARK.text_muted)
                         } else {
-                            ("Open", DARK.text_muted)
+                            (tr!("Open", "Открыто"), DARK.text_muted)
                         };
                         cell(ui, text::caption(state).color(color), None);
                     }
@@ -1061,7 +1110,7 @@ impl DiffPane {
                 .meta
                 .as_ref()
                 .map_or_else(|| DiffMeta::default().provenance(), DiffMeta::provenance);
-            ui.label(text::caption("Inferred").color(DARK.inferred))
+            ui.label(text::caption(tr!("Inferred", "Вывод")).color(DARK.inferred))
                 .on_hover_text(provenance);
             if let Some(meta) = &self.meta
                 && meta.status != Status::Complete
@@ -1075,7 +1124,7 @@ impl DiffPane {
     fn marks_width(&self, ui: &Ui) -> f32 {
         let measure = Measure::new(ui);
         let spacing = ui.spacing().item_spacing.x;
-        let mut width = measure.caption(ui, "Inferred") + spacing;
+        let mut width = measure.caption(ui, tr!("Inferred", "Вывод")) + spacing;
         if let Some(meta) = &self.meta
             && meta.status != Status::Complete
         {
@@ -1095,10 +1144,10 @@ impl DiffPane {
         let mut change = false;
         let mut close = false;
         ui.horizontal(|ui| {
-            widgets::subheader(ui, "Old");
+            widgets::subheader(ui, tr!("Old", "Старая"));
             widgets::elided(ui, text::code(&old).color(DARK.code_text));
             ui.label(text::caption("→").color(DARK.text_muted));
-            widgets::subheader(ui, "New");
+            widgets::subheader(ui, tr!("New", "Новая"));
             widgets::elided(ui, text::code(&new).color(DARK.code_text));
         });
         // The provenance marks sit at the right of the actions; a narrow
@@ -1108,11 +1157,21 @@ impl DiffPane {
         let mut marks_fit = true;
         ui.horizontal(|ui| {
             swap = ui
-                .add(widgets::small_action("Swap"))
-                .on_hover_text("Make the old build the new one and the new one the old")
+                .add(widgets::small_action(tr!("Swap", "Поменять")))
+                .on_hover_text(tr!(
+                    "Make the old build the new one and the new one the old",
+                    "Поменять сборки местами"
+                ))
                 .clicked();
-            change = ui.add(widgets::small_action("Compare With…")).clicked();
-            close = ui.add(widgets::small_action("Close Diff")).clicked();
+            change = ui
+                .add(widgets::small_action(tr!("Compare With…", "Сравнить с…")))
+                .clicked();
+            close = ui
+                .add(widgets::small_action(tr!(
+                    "Close Diff",
+                    "Закрыть сравнение"
+                )))
+                .clicked();
             marks_fit = ui.available_width() >= marks_width;
             if marks_fit {
                 self.marks(ui);
@@ -1153,11 +1212,16 @@ impl DiffPane {
                 }
             }
             if let Some(counts) = self.meta.as_ref().and_then(|meta| meta.counts.as_ref()) {
-                ui.label(text::caption(format!(
+                ui.label(text::caption(tr_format!(
                     "{} matched",
+                    "Сопоставлено · {}",
                     text::grouped(counts.matched as u64)
                 )))
-                .on_hover_text(format!("Matched: {}", counts.basis_line()));
+                .on_hover_text(tr_format!(
+                    "Matched: {}",
+                    "Сопоставлено · {}",
+                    counts.basis_line()
+                ));
             }
         });
         if let Some(list) = pick
@@ -1185,11 +1249,11 @@ impl DiffPane {
             ui.spinner();
             let line = match &preparing {
                 Some(preparing) => preparing.describe(),
-                None => format!("Comparing{}", text::ELLIPSIS),
+                None => tr_format!("Comparing{}", "Сравнение{}", text::ELLIPSIS),
             };
             ui.label(text::caption(line)).on_hover_text(
-                "Function indexes, features and the match are saved as they are made, so another \
-                 comparison of these builds starts from them.",
+                tr!("Function indexes, features and the match are saved as they are made, so another \
+                 comparison of these builds starts from them.", "Индексы функций, признаки и результаты сопоставления сохраняются по мере работы. При следующем сравнении они будут использованы повторно."),
             );
         });
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
@@ -1269,7 +1333,9 @@ impl DiffPane {
             })
             .max();
         let digits = list_digits(cx.addr_width, largest);
-        let address_width = measure.mono(digits).max(measure.caption(ui, "Address"));
+        let address_width = measure
+            .mono(digits)
+            .max(measure.caption(ui, tr!("Address", "Адрес")));
         // An ambiguous group's addresses on each side as the cells show
         // them, and each function by address and name for the tooltips.
         let groups: Vec<GroupCells> = rows
@@ -1288,18 +1354,19 @@ impl DiffPane {
         };
         let columns: Vec<ListColumn> = match list {
             DiffList::Changed | DiffList::Identical => vec![
-                ListColumn::new("Old", Col::fixed(address_width)).sortable(),
+                ListColumn::new(tr!("Old", "Старая"), Col::fixed(address_width)).sortable(),
                 ListColumn::new(
-                    "Old Name",
+                    tr!("Old Name", "Старое имя"),
                     Col::flex(
                         measure.mono(widest(0)),
                         measure.mono(widest(0).min(NAME_MIN)),
                     ),
                 )
                 .sortable(),
-                ListColumn::new("New", Col::fixed(address_width).optional(3)).sortable(),
+                ListColumn::new(tr!("New", "Новая"), Col::fixed(address_width).optional(3))
+                    .sortable(),
                 ListColumn::new(
-                    "New Name",
+                    tr!("New Name", "Новое имя"),
                     Col::flex(
                         measure.mono(widest(1)),
                         measure.mono(widest(1).min(NAME_MIN)),
@@ -1307,28 +1374,39 @@ impl DiffPane {
                 )
                 .sortable(),
                 ListColumn::new(
-                    "Similarity",
-                    Col::fixed(measure.caption(ui, "Similarity ▲").max(measure.mono(6))),
+                    tr!("Similarity", "Сходство"),
+                    Col::fixed(
+                        measure
+                            .caption(ui, tr!("Similarity ▲", "Сходство ▲"))
+                            .max(measure.mono(6)),
+                    ),
                 )
                 .numeric()
                 .sortable(),
                 ListColumn::new(
-                    "Basis",
-                    Col::fixed(measure.caption(ui, "Import thunk")).optional(2),
+                    tr!("Basis", "Основа"),
+                    Col::fixed(measure.caption(ui, tr!("Import thunk", "Переходник импорта")))
+                        .optional(2),
                 ),
                 ListColumn::new(
-                    "Differs In",
+                    tr!("Differs In", "Различия"),
                     Col::flex(
-                        measure.caption(ui, "instructions, call targets"),
-                        measure.caption(ui, "size"),
+                        measure.caption(
+                            ui,
+                            tr!("instructions, call targets", "инструкции, цели вызовов"),
+                        ),
+                        measure.caption(ui, tr!("size", "размер")),
                     )
                     .optional(1),
                 ),
             ],
             DiffList::Added | DiffList::Removed => vec![
-                ListColumn::new("Address", Col::fixed(address_width)).sortable(),
-                ListColumn::new("Name", Col::flex(measure.mono(widest(0)), measure.mono(10)))
-                    .sortable(),
+                ListColumn::new(tr!("Address", "Адрес"), Col::fixed(address_width)).sortable(),
+                ListColumn::new(
+                    tr!("Name", "Имя"),
+                    Col::flex(measure.mono(widest(0)), measure.mono(10)),
+                )
+                .sortable(),
             ],
             DiffList::Unmatched => {
                 let widest_addresses = |side: usize| {
@@ -1345,14 +1423,14 @@ impl DiffPane {
                     )
                 };
                 vec![
-                    ListColumn::new("Old", addresses(0)),
+                    ListColumn::new(tr!("Old", "Старая"), addresses(0)),
                     ListColumn::new(
-                        "Old Name",
+                        tr!("Old Name", "Старое имя"),
                         Col::flex(measure.mono(widest(0)), measure.mono(10)),
                     ),
-                    ListColumn::new("New", addresses(1).optional(1)),
+                    ListColumn::new(tr!("New", "Новая"), addresses(1).optional(1)),
                     ListColumn::new(
-                        "New Name",
+                        tr!("New Name", "Новое имя"),
                         Col::flex(measure.mono(widest(1)), measure.mono(10)),
                     ),
                 ]
@@ -1372,7 +1450,8 @@ impl DiffPane {
                 name: names[index][side].clone(),
             })
         };
-        let own_width = measure.caption(ui, "Open New Function") + tokens::S6;
+        let own_width =
+            measure.caption(ui, tr!("Open New Function", "Открыть новую функцию")) + tokens::S6;
         let mut own: Option<(usize, Own)> = None;
         let mut own_menu = |ui: &mut Ui, index: usize| {
             if let Some(entry) = own_entries(ui, rows.get(index).copied(), list) {
@@ -1384,13 +1463,14 @@ impl DiffPane {
         if self.sorted_apart(list) && pages.next.is_some() {
             let loaded = rows.len();
             let whole = pages.total.map_or_else(String::new, |total| {
-                format!(" of {}", text::grouped(total as u64))
+                tr_format!(" of {}", " из {}", text::grouped(total as u64))
             });
             if loaded < SORT_ROW_CAP && pages.error.is_none() {
                 ui.label(
-                    text::caption(format!(
+                    text::caption(tr_format!(
                         "Loading every {} to sort them: {}{whole}{}",
-                        list.noun().0,
+                        "Загрузка для сортировки · {} · {}{whole}{}",
+                        tr!(list.noun().0, list.label()),
                         text::grouped(loaded as u64),
                         text::ELLIPSIS
                     ))
@@ -1399,11 +1479,12 @@ impl DiffPane {
             } else {
                 warning_line(
                     ui,
-                    &format!(
+                    &tr_format!(
                         "Sorted among the first {}{whole} {} only; scroll on to load and sort \
                          more",
+                        "Отсортированы только первые {}{whole} ({}). Прокрутите дальше для загрузки остальных",
                         text::grouped(loaded as u64),
-                        list.noun().1
+                        tr!(list.noun().1, list.label())
                     ),
                 );
             }
@@ -1559,21 +1640,30 @@ impl DiffPane {
         ui.horizontal(|ui| {
             back = ui
                 .add(widgets::small_action(&format!("‹ {}", list.label())))
-                .on_hover_text("Back to the list (Esc)")
+                .on_hover_text(tr!("Back to the list (Esc)", "К списку (Esc)"))
                 .clicked();
             widgets::elided(ui, text::code(&old_name).color(DARK.code_text)).on_hover_text(
-                format!("Old: {old_name} at {}", text::addr(pair.row.old.address)),
+                tr_format!(
+                    "Old: {old_name} at {}",
+                    "Старая · {old_name} по адресу {}",
+                    text::addr(pair.row.old.address)
+                ),
             );
             ui.label(text::caption("↔").color(DARK.text_muted));
             widgets::elided(ui, text::code(&new_name).color(DARK.code_text)).on_hover_text(
-                format!("New: {new_name} at {}", text::addr(pair.row.new.address)),
+                tr_format!(
+                    "New: {new_name} at {}",
+                    "Новая · {new_name} по адресу {}",
+                    text::addr(pair.row.new.address)
+                ),
             );
         });
         ui.horizontal(|ui| {
             if ui
-                .add(widgets::small_action("Open Old"))
-                .on_hover_text(format!(
+                .add(widgets::small_action(tr!("Open Old", "Открыть старую")))
+                .on_hover_text(tr_format!(
                     "{old_name} at {}",
+                    "{old_name} по адресу {}",
                     text::addr(pair.row.old.address)
                 ))
                 .clicked()
@@ -1581,9 +1671,10 @@ impl DiffPane {
                 open = Some((Which::Old, pair.row.old.address));
             }
             if ui
-                .add(widgets::small_action("Open New"))
-                .on_hover_text(format!(
+                .add(widgets::small_action(tr!("Open New", "Открыть новую")))
+                .on_hover_text(tr_format!(
                     "{new_name} at {}",
+                    "{new_name} по адресу {}",
                     text::addr(pair.row.new.address)
                 ))
                 .clicked()
@@ -1592,8 +1683,8 @@ impl DiffPane {
             }
             ui.add_space(tokens::S4);
             for (layout, label) in [
-                (PairLayout::SideBySide, "Side by Side"),
-                (PairLayout::Unified, "Unified"),
+                (PairLayout::SideBySide, tr!("Side by Side", "Рядом")),
+                (PairLayout::Unified, tr!("Unified", "Вместе")),
             ] {
                 if widgets::sub_tab(ui, pair.layout == layout, label).clicked() {
                     pair.layout = layout;
@@ -1601,7 +1692,7 @@ impl DiffPane {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let label = if pair.row.identical {
-                    format!("Identical · {}", pair.row.basis_label())
+                    tr_format!("Identical · {}", "Совпадают · {}", pair.row.basis_label())
                 } else {
                     format!(
                         "{} · {}",
@@ -1623,7 +1714,9 @@ impl DiffPane {
             let mut retry = false;
             ui.horizontal(|ui| {
                 error_line(ui, &message);
-                retry = ui.add(widgets::small_action("Retry")).clicked();
+                retry = ui
+                    .add(widgets::small_action(tr!("Retry", "Повторить")))
+                    .clicked();
             });
             if retry {
                 self.request_pair(ctx, worker, offset);
@@ -1643,7 +1736,10 @@ impl DiffPane {
             } else if detail.lines.equal {
                 widgets::empty_state(
                     ui,
-                    "The two pseudocode texts are the same once addresses are normalized.",
+                    tr!(
+                        "The two pseudocode texts are the same once addresses are normalized.",
+                        "После нормализации адресов псевдокод совпадает."
+                    ),
                     None,
                 );
             } else {
@@ -1713,20 +1809,44 @@ fn own_entries(ui: &mut Ui, row: Option<&DiffRow>, list: DiffList) -> Option<Own
     };
     match row {
         DiffRow::Pair(_) => {
-            entry(ui, "Show Diff", Own::ShowDiff);
-            entry(ui, "Open Old Function", Own::OpenOld);
-            entry(ui, "Open New Function", Own::OpenNew);
+            entry(ui, tr!("Show Diff", "Показать различия"), Own::ShowDiff);
+            entry(
+                ui,
+                tr!("Open Old Function", "Открыть старую функцию"),
+                Own::OpenOld,
+            );
+            entry(
+                ui,
+                tr!("Open New Function", "Открыть новую функцию"),
+                Own::OpenNew,
+            );
         }
         DiffRow::Function(_) => match list.side() {
-            Some(Which::Old) => entry(ui, "Open Old Function", Own::OpenOld),
-            _ => entry(ui, "Open New Function", Own::OpenNew),
+            Some(Which::Old) => entry(
+                ui,
+                tr!("Open Old Function", "Открыть старую функцию"),
+                Own::OpenOld,
+            ),
+            _ => entry(
+                ui,
+                tr!("Open New Function", "Открыть новую функцию"),
+                Own::OpenNew,
+            ),
         },
         DiffRow::Group(group) => {
             if !group.old.is_empty() {
-                entry(ui, "Open Old Function", Own::OpenOld);
+                entry(
+                    ui,
+                    tr!("Open Old Function", "Открыть старую функцию"),
+                    Own::OpenOld,
+                );
             }
             if !group.new.is_empty() {
-                entry(ui, "Open New Function", Own::OpenNew);
+                entry(
+                    ui,
+                    tr!("Open New Function", "Открыть новую функцию"),
+                    Own::OpenNew,
+                );
             }
         }
     }
@@ -1772,7 +1892,10 @@ impl GroupCells {
             if !tip.is_empty() {
                 tip.push('\n');
             }
-            tip.push_str("Several equally good candidates: never paired");
+            tip.push_str(tr!(
+                "Several equally good candidates: never paired",
+                "Несколько равнозначных кандидатов, пара не создана"
+            ));
             (addresses, tip)
         };
         let (old_addresses, old_tip) = side(Which::Old);
@@ -1797,13 +1920,16 @@ fn draw_cell(ui: &mut Ui, row: &DiffRow, cells: &Cells<'_>, column: usize) {
     let name = |ui: &mut Ui, function: &FunctionRef, shown: &str| {
         let mut tip = shown.to_owned();
         if let Some(engine) = function.name.as_deref().filter(|engine| *engine != shown) {
-            tip.push_str(&format!("\nEngine name {engine}"));
+            tip.push_str(&tr_format!(
+                "\nEngine name {engine}",
+                "\nИмя движка · {engine}"
+            ));
         }
         if function.name_inferred {
-            tip.push_str("\nThe name is inferred");
+            tip.push_str(tr!("\nThe name is inferred", "\nИмя определено косвенно"));
         }
         if function.import_thunk {
-            tip.push_str("\nAn import thunk");
+            tip.push_str(tr!("\nAn import thunk", "\nПереходник импорта"));
         }
         cell(ui, text::code(shown).color(DARK.code_text), Some(&tip));
     };

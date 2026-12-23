@@ -347,7 +347,10 @@ impl ZwordApp {
                 .data_mut(|data| data.insert_temp(waiting, target.clone()));
             widgets::flash(
                 &self.ctx,
-                "Write in progress. You can interrupt it after five seconds.",
+                tr!(
+                    "Write in progress. You can interrupt it after five seconds.",
+                    "Идёт запись. Её можно прервать через пять секунд."
+                ),
             );
             self.ctx.request_repaint_after(Duration::from_millis(100));
             return false;
@@ -471,33 +474,55 @@ impl ZwordApp {
         let pending = interrupt && self.pending_for_close(&target);
         let modal = egui::Modal::new(close_prompt_id()).show(ctx, |ui| {
             let title = match (pending, restarting, dirty.as_slice()) {
-                (true, true, _) => "Restart the engine during a save?".to_owned(),
-                (true, false, _) => "Close during a save?".to_owned(),
-                (false, true, _) => "Discard changes and restart the engine?".to_owned(),
-                (_, _, [index]) => format!("Discard changes to {}?", self.tab_label(*index)),
-                _ => format!("Discard changes in {} tabs?", dirty.len()),
+                (true, true, _) => tr!(
+                    "Restart the engine during a save?",
+                    "Перезапустить движок во время сохранения?"
+                )
+                .to_owned(),
+                (true, false, _) => {
+                    tr!("Close during a save?", "Закрыть во время сохранения?").to_owned()
+                }
+                (false, true, _) => tr!(
+                    "Discard changes and restart the engine?",
+                    "Сбросить изменения и перезапустить движок?"
+                )
+                .to_owned(),
+                (_, _, [index]) => tr_format!(
+                    "Discard changes to {}?",
+                    "Сбросить изменения в «{}»?",
+                    self.tab_label(*index)
+                ),
+                _ => tr_format!(
+                    "Discard changes in {} tabs?",
+                    "Сбросить изменения во вкладках ({})?",
+                    dirty.len()
+                ),
             };
             widgets::confirmation(ui, &title);
             if pending {
-                ui.label(
+                ui.label(tr!(
                     "The engine has not confirmed the save. It may already have applied the edit.",
-                );
-                ui.label("Unsaved drafts in the affected tabs will be lost.");
+                    "Движок ещё не подтвердил сохранение. Возможно, изменение уже применено."
+                ));
+                ui.label(tr!(
+                    "Unsaved drafts in the affected tabs will be lost.",
+                    "Несохранённые черновики в этих вкладках будут потеряны."
+                ));
             }
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     keep = ui
                         .add(widgets::primary(if pending {
-                            "Keep waiting"
+                            tr!("Keep waiting", "Подождать")
                         } else {
-                            "Keep Editing"
+                            tr!("Keep Editing", "Продолжить правку")
                         }))
                         .clicked();
                     let action = match (pending, restarting) {
-                        (true, true) => "Restart anyway",
-                        (true, false) => "Close anyway",
-                        (false, true) => "Discard and Restart",
-                        (false, false) => "Discard and Close",
+                        (true, true) => tr!("Restart anyway", "Всё равно перезапустить"),
+                        (true, false) => tr!("Close anyway", "Всё равно закрыть"),
+                        (false, true) => tr!("Discard and Restart", "Сбросить и перезапустить"),
+                        (false, false) => tr!("Discard and Close", "Сбросить и закрыть"),
                     };
                     discard = ui.add(widgets::action(action)).clicked();
                 });

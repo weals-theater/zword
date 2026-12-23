@@ -298,7 +298,14 @@ impl Xrefs {
         cx: &ListContext<'_>,
     ) -> Option<Action> {
         let Some((generation, binary_id)) = binary else {
-            widgets::empty_state(ui, "Open a binary to see its cross-references.", None);
+            widgets::empty_state(
+                ui,
+                tr!(
+                    "Open a binary to see its cross-references.",
+                    "Откройте файл для просмотра перекрёстных ссылок."
+                ),
+                None,
+            );
             return None;
         };
         let ctx = ui.ctx().clone();
@@ -322,7 +329,10 @@ impl Xrefs {
         let Some(target) = self.target.clone() else {
             widgets::empty_state(
                 ui,
-                "Select a function, or press X on an address, global or string.",
+                tr!(
+                    "Select a function, or press X on an address, global or string.",
+                    "Выберите функцию или нажмите X на адресе, глобальной переменной или строке."
+                ),
                 None,
             );
             return None;
@@ -340,8 +350,14 @@ impl Xrefs {
                 open_function = !self.implicit
                     && function.is_some()
                     && ui
-                        .add(widgets::small_action("Open Function"))
-                        .on_hover_text("Show the cross-references to the open function")
+                        .add(widgets::small_action(tr!(
+                            "Open Function",
+                            "Текущая функция"
+                        )))
+                        .on_hover_text(tr!(
+                            "Show the cross-references to the open function",
+                            "Показать перекрёстные ссылки на текущую функцию"
+                        ))
                         .clicked();
                 if self.pending.is_some() {
                     ui.spinner();
@@ -362,7 +378,7 @@ impl Xrefs {
                     }
                 }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    ui.label(text::caption("To"));
+                    ui.label(text::caption(tr!("To", "На")));
                     let (name, address) = self.target_name(&target, cx);
                     let shown_address = address
                         .filter(|address| !name.contains(&format!("{address:x}")))
@@ -402,7 +418,9 @@ impl Xrefs {
             let mut retry = false;
             ui.horizontal(|ui| {
                 error_line(ui, message);
-                retry = ui.add(widgets::small_action("Retry")).clicked();
+                retry = ui
+                    .add(widgets::small_action(tr!("Retry", "Повторить")))
+                    .clicked();
             });
             if retry {
                 self.error = None;
@@ -417,7 +435,7 @@ impl Xrefs {
                 if widgets::sub_tab(
                     ui,
                     self.filter.is_none(),
-                    &format!("All {}", text::grouped(total as u64)),
+                    &tr_format!("All {}", "Все {}", text::grouped(total as u64)),
                 )
                 .clicked()
                 {
@@ -444,7 +462,7 @@ impl Xrefs {
                 widgets::empty_state(ui, message, None);
             } else if self.status.as_ref().is_some_and(Status::has_answer) {
                 let note = self.note.clone().unwrap_or_else(|| {
-                    "No reference found. The engine reads direct references only, so this is not evidence that nothing uses it.".into()
+                    tr!("No reference found. The engine reads direct references only, so this is not evidence that nothing uses it.", "Ссылки не найдены. Движок читает только прямые ссылки, поэтому часть обращений может отсутствовать.").into()
                 });
                 widgets::empty_state(ui, &note, None);
             }
@@ -481,26 +499,30 @@ impl Xrefs {
         let kind_labels: Vec<String> = self.rows.iter().map(|row| row.kind.label()).collect();
         let columns = [
             ListColumn::new(
-                "Kind",
+                tr!("Kind", "Вид"),
                 Col::fixed(
                     measure
                         .caption_widest(ui, kind_labels.iter().map(String::as_str))
-                        .max(measure.caption(ui, "Kind ▼")),
+                        .max(measure.caption(ui, tr!("Kind ▼", "Вид ▼"))),
                 ),
             )
             .sortable(),
             ListColumn::new(
-                "Site",
-                Col::fixed(measure.mono(digits).max(measure.caption(ui, "Site ▼"))),
+                tr!("Site", "Адрес"),
+                Col::fixed(
+                    measure
+                        .mono(digits)
+                        .max(measure.caption(ui, tr!("Site ▼", "Адрес ▼"))),
+                ),
             )
             .sortable(),
             ListColumn::new(
-                "Function",
+                tr!("Function", "Функция"),
                 Col::flex(measure.mono(widest_function), measure.mono(10)),
             )
             .sortable(),
             ListColumn::new(
-                "Preview",
+                tr!("Preview", "Просмотр"),
                 Col::flex(measure.mono(28), measure.mono(10))
                     .optional(1)
                     .yielding(),
@@ -620,7 +642,7 @@ fn function_text(row: &XrefRow, name: &str) -> String {
         (Some(function), Some(site)) if site > function => format!("{name}+{:#x}", site - function),
         (Some(_), _) => name.to_owned(),
         (None, _) => match &row.section {
-            Some(section) => format!("in {section}"),
+            Some(section) => tr_format!("in {section}", "в {section}"),
             None => String::new(),
         },
     }
@@ -668,13 +690,14 @@ fn xref_cell(
                 cell(
                     ui,
                     text::code(text::addr_col(site, digits)).color(DARK.observed),
-                    Some(&format!(
+                    Some(&tr_format!(
                         "{}: the {} that refers to the target (observed)",
+                        "{} — {} со ссылкой на цель (из файла)",
                         text::addr(site),
                         if row.kind.is_code() {
-                            "instruction"
+                            tr!("instruction", "инструкция")
                         } else {
-                            "data word"
+                            tr!("data word", "слово данных")
                         }
                     )),
                 );
@@ -701,8 +724,9 @@ fn xref_cell(
                 cell(
                     ui,
                     job,
-                    Some(&format!(
-                        "{function}\nThe function that holds the site (inferred)"
+                    Some(&tr_format!(
+                        "{function}\nThe function that holds the site (inferred)",
+                        "{function}\nПредполагаемая функция, содержащая этот адрес"
                     )),
                 );
             } else if !function.is_empty() {
@@ -711,11 +735,18 @@ fn xref_cell(
         }
         XrefColumn::Preview => {
             if !row.kind.is_code() {
-                let evidence = row.evidence.as_deref().unwrap_or("value").replace('_', " ");
+                let evidence = row
+                    .evidence
+                    .as_deref()
+                    .unwrap_or(tr!("value", "значение"))
+                    .replace('_', " ");
                 cell(
                     ui,
-                    text::caption(format!("pointer ({evidence})")),
-                    Some("A data word whose value is the target's address"),
+                    text::caption(tr_format!("pointer ({evidence})", "указатель ({evidence})")),
+                    Some(tr!(
+                        "A data word whose value is the target's address",
+                        "Слово данных со значением адреса цели"
+                    )),
                 );
                 return;
             }

@@ -159,7 +159,7 @@ pub fn client_line(session: &AgentSession) -> String {
     let agents = session.agents > 0;
     let names = client_names(session, |role| !agents || role == "Agent");
     if names.is_empty() {
-        "No clients".into()
+        tr!("No clients", "Нет клиентов").into()
     } else {
         names
     }
@@ -181,8 +181,8 @@ fn client_names(session: &AgentSession, keep: impl Fn(&str) -> bool) -> String {
         .map(|(name, role, count)| {
             let name = match (name.is_empty(), role) {
                 (false, _) => name.to_owned(),
-                (true, "Agent") => "Unnamed agent".to_owned(),
-                (true, _) => "Unnamed client".to_owned(),
+                (true, "Agent") => tr!("Unnamed agent", "Агент без имени").to_owned(),
+                (true, _) => tr!("Unnamed client", "Клиент без имени").to_owned(),
             };
             if count > 1 {
                 format!("{name} ×{count}")
@@ -205,11 +205,11 @@ pub fn summary(sessions: usize, agents: usize) -> String {
 
 pub fn ago(secs: u64) -> String {
     match secs {
-        0..=4 => "just now".into(),
-        5..=59 => format!("{secs}s ago"),
-        60..=3599 => format!("{}m ago", secs / 60),
-        3600..=86_399 => format!("{}h ago", secs / 3600),
-        _ => format!("{}d ago", secs / 86_400),
+        0..=4 => tr!("just now", "только что").into(),
+        5..=59 => tr_format!("{secs}s ago", "{secs} с назад"),
+        60..=3599 => tr_format!("{}m ago", "{} мин назад", secs / 60),
+        3600..=86_399 => tr_format!("{}h ago", "{} ч назад", secs / 3600),
+        _ => tr_format!("{}d ago", "{} дн. назад", secs / 86_400),
     }
 }
 
@@ -217,8 +217,8 @@ pub fn ago(secs: u64) -> String {
 /// was listed (relative times are formatted when drawn).
 pub fn activity(session: &AgentSession, aged: u64) -> String {
     match (session.idle_secs, session.started_secs_ago) {
-        (Some(secs), _) => format!("changed {}", ago(secs + aged)),
-        (None, Some(secs)) => format!("started {}", ago(secs + aged)),
+        (Some(secs), _) => tr_format!("changed {}", "изменение {}", ago(secs + aged)),
+        (None, Some(secs)) => tr_format!("started {}", "запуск {}", ago(secs + aged)),
         (None, None) => String::new(),
     }
 }
@@ -251,15 +251,15 @@ pub fn show(
     let agents: usize = sessions.iter().map(|s| s.agents).sum();
     widgets::pane_header_with(
         ui,
-        "Agents",
+        tr!("Agents", "Агенты"),
         &summary(sessions.len(), agents),
         false,
         |ui| {
             if ui
-                .add(widgets::small_action("Refresh"))
+                .add(widgets::small_action(tr!("Refresh", "Обновить")))
                 .on_hover_text(match refreshed_secs {
-                    Some(secs) => format!("Checked {}", ago(secs)),
-                    None => "Look for sessions now".into(),
+                    Some(secs) => tr_format!("Checked {}", "Проверено {}", ago(secs)),
+                    None => tr!("Look for sessions now", "Найти сеансы").into(),
                 })
                 .clicked()
             {
@@ -276,7 +276,10 @@ pub fn show(
     if sessions.is_empty() {
         widgets::empty_state(
             ui,
-            "No local sessions. An agent's zword-mcp appears here while it runs.",
+            tr!(
+                "No local sessions. An agent's zword-mcp appears here while it runs.",
+                "Нет локальных сеансов. Когда агент запустит zword-mcp, его сеанс появится здесь."
+            ),
             None,
         );
         return actions;
@@ -313,7 +316,10 @@ pub fn show(
                     }
                 }
             } else if shown == 0 {
-                ui.label(text::caption("No session matches the filter."));
+                ui.label(text::caption(tr!(
+                    "No session matches the filter.",
+                    "Нет сеансов, подходящих под фильтр."
+                )));
             }
         });
     ui.data_mut(|data| data.insert_temp(expanded_id, expanded));
@@ -330,7 +336,7 @@ fn filter(ui: &mut Ui, sessions: usize) -> String {
     let mut filter = ui.data(|data| data.get_temp::<String>(id).unwrap_or_default());
     ui.add(
         egui::TextEdit::singleline(&mut filter)
-            .hint_text("Filter sessions")
+            .hint_text(tr!("Filter sessions", "Фильтр сеансов"))
             .desired_width(f32::INFINITY),
     );
     let needle = filter.trim().to_lowercase();
@@ -370,20 +376,32 @@ fn no_session_block(ui: &mut Ui, missing: &NoSession) {
     }
     ui.horizontal(|ui| {
         let retry = ui
-            .add(widgets::small_action("Retry"))
-            .on_hover_text("Start this tab's engine again, at the same place");
+            .add(widgets::small_action(tr!("Retry", "Повторить")))
+            .on_hover_text(tr!(
+                "Start this tab's engine again, at the same place",
+                "Перезапустить движок этой вкладки на текущей позиции"
+            ));
         widgets::focus_ring(ui, &retry);
         if retry.clicked() {
             status_bar::request(ui.ctx(), HealthAction::Restart);
         }
         let log = ui
-            .add(widgets::small_action("Log"))
-            .on_hover_text("Window > Log: the engine's output");
+            .add(widgets::small_action(tr!("Log", "Журнал")))
+            .on_hover_text(tr!(
+                "Window > Log: the engine's output",
+                "Вывод движка в меню «Окно → Журнал»"
+            ));
         widgets::focus_ring(ui, &log);
         if log.clicked() {
             status_bar::request(ui.ctx(), HealthAction::ShowLog);
         }
-        ui.label(text::caption("Engine output: Window > Log").color(DARK.text_muted));
+        ui.label(
+            text::caption(tr!(
+                "Engine output: Window > Log",
+                "Вывод движка в меню «Окно → Журнал»"
+            ))
+            .color(DARK.text_muted),
+        );
     });
     widgets::rule(ui);
 }
@@ -428,10 +446,10 @@ fn session_rows(ui: &mut Ui, session: &AgentSession, aged: u64, actions: &mut Ve
                 .on_hover_text(details(session));
             let viewers = viewer_line(session);
             let note = match (&session.own, session.attached_tab) {
-                (Some(own), _) => format!("this window · {own}"),
+                (Some(own), _) => tr_format!("this window · {own}", "это окно · {own}"),
                 _ if !viewers.is_empty() => viewers,
-                (None, Some(_)) => "attached".to_owned(),
-                (None, None) if session.agents == 0 => "no agent".to_owned(),
+                (None, Some(_)) => tr!("attached", "подключено").to_owned(),
+                (None, None) if session.agents == 0 => tr!("no agent", "нет агента").to_owned(),
                 (None, None) => String::new(),
             };
             if !note.is_empty() {
@@ -534,9 +552,14 @@ fn file_link(
         text::code_meta(shown).color(color)
     };
     let hint = match &file.tab {
-        Some((_, tab)) => format!("Show its tab ({tab})\n{}", file.id),
-        None if action.is_some() => format!(
+        Some((_, tab)) => tr_format!(
+            "Show its tab ({tab})\n{}",
+            "Показать вкладку «{tab}»\n{}",
+            file.id
+        ),
+        None if action.is_some() => tr_format!(
             "Not open in this window. Open it in a tab that follows the session.\n{}",
+            "В этом окне файл не открыт. Открыть во вкладке, связанной с сеансом.\n{}",
             file.id
         ),
         None => file.id.clone(),
@@ -561,15 +584,21 @@ fn session_actions(ui: &mut Ui, session: &AgentSession, actions: &mut Vec<Agents
     match session.attached_tab {
         Some(tab) => {
             if ui
-                .add(widgets::small_action("Detach"))
-                .on_hover_text("Close the tab that follows this session")
+                .add(widgets::small_action(tr!("Detach", "Отключить")))
+                .on_hover_text(tr!(
+                    "Close the tab that follows this session",
+                    "Закрыть вкладку, связанную с сеансом"
+                ))
                 .clicked()
             {
                 actions.push(AgentsAction::Detach(tab));
             }
             if ui
-                .add(widgets::small_action("Show"))
-                .on_hover_text("Show the tab that follows this session")
+                .add(widgets::small_action(tr!("Show", "Показать")))
+                .on_hover_text(tr!(
+                    "Show the tab that follows this session",
+                    "Показать вкладку, связанную с сеансом"
+                ))
                 .clicked()
             {
                 actions.push(AgentsAction::Activate(tab));
@@ -577,8 +606,11 @@ fn session_actions(ui: &mut Ui, session: &AgentSession, actions: &mut Vec<Agents
         }
         None if session.own.is_none() => {
             if ui
-                .add(widgets::small_action("Attach"))
-                .on_hover_text("Open a tab that follows this session")
+                .add(widgets::small_action(tr!("Attach", "Подключить")))
+                .on_hover_text(tr!(
+                    "Open a tab that follows this session",
+                    "Открыть вкладку, связанную с сеансом"
+                ))
                 .clicked()
             {
                 actions.push(AgentsAction::Attach(session.id.clone()));
@@ -587,8 +619,11 @@ fn session_actions(ui: &mut Ui, session: &AgentSession, actions: &mut Vec<Agents
         None => {
             if let Some(tab) = session.own_tab
                 && ui
-                    .add(widgets::small_action("Show"))
-                    .on_hover_text("Show the tab this engine serves")
+                    .add(widgets::small_action(tr!("Show", "Показать")))
+                    .on_hover_text(tr!(
+                        "Show the tab this engine serves",
+                        "Показать вкладку этого движка"
+                    ))
                     .clicked()
             {
                 actions.push(AgentsAction::Activate(tab));
@@ -608,9 +643,16 @@ fn own_engines_line(ui: &mut Ui, count: usize, expanded: &mut bool) {
                 "tab engine",
                 "tab engines",
             )))
-            .on_hover_text("This window's own engines, one per open tab, with no agent connected");
+            .on_hover_text(tr!(
+                "This window's own engines, one per open tab, with no agent connected",
+                "Движки этого окна без подключённых агентов, по одному на вкладку"
+            ));
             ui.label(text::caption("·"));
-            let label = if *expanded { "Hide" } else { "Show" };
+            let label = if *expanded {
+                tr!("Hide", "Скрыть")
+            } else {
+                tr!("Show", "Показать")
+            };
             if ui.add(widgets::small_action(label)).clicked() {
                 *expanded = !*expanded;
             }
@@ -635,7 +677,11 @@ fn own_engine_row(ui: &mut Ui, session: &AgentSession, aged: u64, actions: &mut 
                         .sense(Sense::click())
                         .selectable(false),
                 )
-                .on_hover_text(format!("Show its tab\n{}", activity(session, aged)))
+                .on_hover_text(tr_format!(
+                    "Show its tab\n{}",
+                    "Показать вкладку\n{}",
+                    activity(session, aged)
+                ))
                 .on_hover_cursor(CursorIcon::PointingHand);
             if response.clicked()
                 && let Some(tab) = session.own_tab
@@ -651,7 +697,16 @@ fn details(session: &AgentSession) -> String {
     let mut lines: Vec<String> = distinct_clients(&session.clients)
         .into_iter()
         .map(|(name, role, count)| {
-            let name = if name.is_empty() { "unnamed" } else { name };
+            let role = if role == "Agent" {
+                tr!(role, "Агент")
+            } else {
+                role
+            };
+            let name = if name.is_empty() {
+                tr!("unnamed", "без имени")
+            } else {
+                name
+            };
             if count > 1 {
                 format!("{name} ({role}) ×{count}")
             } else {
@@ -659,8 +714,8 @@ fn details(session: &AgentSession) -> String {
             }
         })
         .collect();
-    lines.push(format!("Session {}", session.id));
-    lines.push(format!("Process {}", session.pid));
+    lines.push(tr_format!("Session {}", "Сеанс {}", session.id));
+    lines.push(tr_format!("Process {}", "Процесс {}", session.pid));
     lines.join("\n")
 }
 

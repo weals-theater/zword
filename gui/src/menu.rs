@@ -14,6 +14,7 @@
 
 use egui::{Key, KeyboardShortcut, Modifiers, Ui};
 
+use crate::labels;
 use crate::mcp::interop::Export;
 use crate::shortcuts;
 use crate::tabset::TagColor;
@@ -143,7 +144,7 @@ const fn chord(modifiers: Modifiers, key: Key) -> Option<KeyboardShortcut> {
     Some(KeyboardShortcut::new(modifiers, key))
 }
 
-/// An inspector view's label, usable in constants.
+/// Stable English ID for a native inspector menu item, in every locale.
 const fn panel_label(panel: DetailPanel) -> &'static str {
     let mut index = 0;
     while index < DetailPanel::ALL.len() {
@@ -160,86 +161,98 @@ impl Command {
     /// before it runs). Menus, toolbars and hints all use it; items that
     /// carry a value (a recent file, a tab, a session) show that value in
     /// their own entry, and this names the command itself.
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Command::About => "About Zword",
-            Command::Settings => "Settings…",
-            Command::Quit => "Quit Zword",
-            Command::Open => "Open…",
-            Command::OpenRecent(_) => "Open Recent",
-            Command::CloseTab => "Close Tab",
-            Command::CloseOtherTabs => "Close Other Tabs",
-            Command::ReopenClosedTab => "Reopen Closed Tab",
-            Command::AttachSession(_) => "Attach to Agent Session",
-            Command::DetachSession => "Detach Session",
-            Command::ImportInterop => "Import from IDA/Ghidra…",
-            Command::ImportAnnotations => "Import Annotations…",
-            Command::LoadDebugInfo => "Load Debug Info (PDB/DWARF)…",
-            Command::ExportAnnotations => "Export Annotations…",
-            Command::ExportInterop(_) => "Export for IDA/Ghidra",
-            Command::Analyze => "Analyze",
-            Command::CancelAnalysis => "Cancel Analysis",
-            Command::ApplySignatures => "Apply Library Signatures",
-            Command::Undo => "Undo",
-            Command::Redo => "Redo",
-            Command::Cut => "Cut",
-            Command::Copy => "Copy",
-            Command::Paste => "Paste",
-            Command::SelectAll => "Select All",
-            Command::CopyAddress => "Copy Address",
-            Command::CopyLine => "Copy Line",
-            Command::CopyFunction => "Copy Function",
-            Command::AskAgent => "Ask Agent",
-            Command::Annotate => "Annotate…",
-            Command::Rename => "Rename…",
-            Command::Comment => "Comment…",
-            Command::SetType => "Set Type…",
-            Command::Find => "Filter Functions",
-            Command::FindInView => "Find in View",
-            Command::Search => "Search Bytes, Constants, Instructions",
-            Command::Bookmark => "Bookmark",
-            Command::Pseudocode => "Pseudocode",
-            Command::Panel(panel) => panel_label(panel),
-            Command::ToggleOpcodeBytes => "Opcode Bytes",
-            Command::GraphInMainView => "Graph in Main View",
-            Command::PinPseudocode => "Pin Pseudocode",
-            Command::ToggleFunctions => "Functions Sidebar",
-            Command::ToggleInspector => "Inspector",
-            Command::SplitInspector => "Split Inspector",
-            Command::ToggleFiles => "Files Sidebar",
-            Command::ToggleAgents => "Agents",
-            Command::ShowLog => "Show Log",
-            Command::AgentsWindow => "Agents in Separate Window",
-            Command::LogWindow => "Log in Separate Window",
-            Command::GraphWindow => "Graph in Separate Window",
-            Command::ZoomIn => "Zoom In",
-            Command::ZoomOut => "Zoom Out",
-            Command::ZoomReset => "Actual Size",
-            Command::Back => "Back",
-            Command::Forward => "Forward",
-            Command::Follow => "Follow",
-            Command::Xrefs => "Xrefs",
-            Command::StepInto => "Step Into",
-            Command::StepOver => "Step Over",
-            Command::Decompile => "Decompile",
-            Command::ToggleCodeView => "Toggle Disassembly/Pseudocode",
-            Command::GoToAddress => "Go to Address…",
-            Command::QuickOpen => "Quick Open…",
-            Command::CommandPalette => "Command Palette…",
-            Command::ShowBookmarks => "Show Bookmarks",
-            Command::NextTab => "Next Tab",
-            Command::PreviousTab => "Previous Tab",
-            Command::TabNumber(_) => "Select Tab",
-            Command::ActivateTab(_) => "Show Tab",
-            Command::PinTab => "Pin Tab",
-            Command::TagColor(_) => "Tab Color",
-            Command::NewGroup => "New Group with Tab",
-            Command::AddToGroup(_) => "Add to Group",
-            Command::RemoveFromGroup => "Remove Tab from Group",
-            Command::ToggleGroupCollapsed => "Collapse Group",
-            Command::CloseGroup => "Close Group",
-            Command::Shortcuts => "Keyboard Shortcuts",
-            Command::Help => "Zword Help",
+            Command::About => tr!("About Zword", "О программе Zword"),
+            Command::Settings => tr!("Settings…", "Настройки…"),
+            Command::Quit => tr!("Quit Zword", "Выйти из Zword"),
+            Command::Open => tr!("Open…", "Открыть…"),
+            Command::OpenRecent(_) => tr!("Open Recent", "Недавние файлы"),
+            Command::CloseTab => labels::localized(labels::CLOSE_TAB),
+            Command::CloseOtherTabs => tr!("Close Other Tabs", "Закрыть другие вкладки"),
+            Command::ReopenClosedTab => tr!("Reopen Closed Tab", "Восстановить вкладку"),
+            Command::AttachSession(_) => {
+                tr!("Attach to Agent Session", "Подключиться к сеансу агента")
+            }
+            Command::DetachSession => tr!("Detach Session", "Отключиться от сеанса"),
+            Command::ImportInterop => tr!("Import from IDA/Ghidra…", "Импорт из IDA/Ghidra…"),
+            Command::ImportAnnotations => tr!("Import Annotations…", "Импорт аннотаций…"),
+            Command::LoadDebugInfo => tr!(
+                "Load Debug Info (PDB/DWARF)…",
+                "Загрузить отладочные данные (PDB/DWARF)…"
+            ),
+            Command::ExportAnnotations => tr!("Export Annotations…", "Экспорт аннотаций…"),
+            Command::ExportInterop(_) => tr!("Export for IDA/Ghidra", "Экспорт для IDA/Ghidra"),
+            Command::Analyze => labels::localized(labels::ANALYZE),
+            Command::CancelAnalysis => labels::localized(labels::CANCEL_ANALYSIS),
+            Command::ApplySignatures => {
+                tr!("Apply Library Signatures", "Применить сигнатуры библиотек")
+            }
+            Command::Undo => tr!("Undo", "Отменить"),
+            Command::Redo => tr!("Redo", "Повторить"),
+            Command::Cut => tr!("Cut", "Вырезать"),
+            Command::Copy => tr!("Copy", "Копировать"),
+            Command::Paste => tr!("Paste", "Вставить"),
+            Command::SelectAll => tr!("Select All", "Выделить всё"),
+            Command::CopyAddress => tr!("Copy Address", "Копировать адрес"),
+            Command::CopyLine => tr!("Copy Line", "Копировать строку"),
+            Command::CopyFunction => tr!("Copy Function", "Копировать функцию"),
+            Command::AskAgent => labels::localized(labels::ASK_AGENT),
+            Command::Annotate => labels::localized(labels::ANNOTATE),
+            Command::Rename => tr!("Rename…", "Переименовать…"),
+            Command::Comment => tr!("Comment…", "Комментарий…"),
+            Command::SetType => tr!("Set Type…", "Задать тип…"),
+            Command::Find => tr!("Filter Functions", "Фильтр функций"),
+            Command::FindInView => tr!("Find in View", "Найти в панели"),
+            Command::Search => tr!(
+                "Search Bytes, Constants, Instructions",
+                "Поиск байтов, констант и инструкций"
+            ),
+            Command::Bookmark => tr!("Bookmark", "Закладка"),
+            Command::Pseudocode => tr!("Pseudocode", "Псевдокод"),
+            Command::Panel(panel) => panel.label(),
+            Command::ToggleOpcodeBytes => tr!("Opcode Bytes", "Байты инструкции"),
+            Command::GraphInMainView => tr!("Graph in Main View", "Граф в главной панели"),
+            Command::PinPseudocode => tr!("Pin Pseudocode", "Закрепить псевдокод"),
+            Command::ToggleFunctions => tr!("Functions Sidebar", "Панель функций"),
+            Command::ToggleInspector => tr!("Inspector", "Инспектор"),
+            Command::SplitInspector => tr!("Split Inspector", "Разделить инспектор"),
+            Command::ToggleFiles => tr!("Files Sidebar", "Панель файлов"),
+            Command::ToggleAgents => tr!("Agents", "Агенты"),
+            Command::ShowLog => labels::localized(labels::SHOW_LOG),
+            Command::AgentsWindow => tr!("Agents in Separate Window", "Агенты в отдельном окне"),
+            Command::LogWindow => tr!("Log in Separate Window", "Журнал в отдельном окне"),
+            Command::GraphWindow => tr!("Graph in Separate Window", "Граф в отдельном окне"),
+            Command::ZoomIn => tr!("Zoom In", "Увеличить"),
+            Command::ZoomOut => tr!("Zoom Out", "Уменьшить"),
+            Command::ZoomReset => tr!("Actual Size", "Исходный размер"),
+            Command::Back => labels::localized(labels::BACK),
+            Command::Forward => labels::localized(labels::FORWARD),
+            Command::Follow => tr!("Follow", "Перейти"),
+            Command::Xrefs => tr!("Xrefs", "Перекрёстные ссылки"),
+            Command::StepInto => tr!("Step Into", "Шаг с заходом"),
+            Command::StepOver => tr!("Step Over", "Шаг без захода"),
+            Command::Decompile => tr!("Decompile", "Декомпилировать"),
+            Command::ToggleCodeView => {
+                tr!("Toggle Disassembly/Pseudocode", "Дизассемблер / псевдокод")
+            }
+            Command::GoToAddress => labels::localized(labels::GO_TO),
+            Command::QuickOpen => labels::localized(labels::QUICK_OPEN),
+            Command::CommandPalette => tr!("Command Palette…", "Палитра команд…"),
+            Command::ShowBookmarks => tr!("Show Bookmarks", "Показать закладки"),
+            Command::NextTab => tr!("Next Tab", "Следующая вкладка"),
+            Command::PreviousTab => tr!("Previous Tab", "Предыдущая вкладка"),
+            Command::TabNumber(_) => tr!("Select Tab", "Выбрать вкладку"),
+            Command::ActivateTab(_) => tr!("Show Tab", "Показать вкладку"),
+            Command::PinTab => tr!("Pin Tab", "Закрепить вкладку"),
+            Command::TagColor(_) => tr!("Tab Color", "Цвет вкладки"),
+            Command::NewGroup => tr!("New Group with Tab", "Новая группа с вкладкой"),
+            Command::AddToGroup(_) => tr!("Add to Group", "Добавить в группу"),
+            Command::RemoveFromGroup => tr!("Remove Tab from Group", "Убрать вкладку из группы"),
+            Command::ToggleGroupCollapsed => tr!("Collapse Group", "Свернуть группу"),
+            Command::CloseGroup => tr!("Close Group", "Закрыть группу"),
+            Command::Shortcuts => tr!("Keyboard Shortcuts", "Сочетания клавиш"),
+            Command::Help => tr!("Zword Help", "Справка Zword"),
         }
     }
 
@@ -313,7 +326,7 @@ impl Command {
         match self {
             Command::OpenRecent(i) => format!("recent:{i}"),
             Command::AttachSession(i) => format!("attach:{i}"),
-            Command::Panel(panel) => format!("panel:{}", panel.label()),
+            Command::Panel(panel) => format!("panel:{}", panel_label(panel)),
             Command::TabNumber(i) => format!("tabnumber:{i}"),
             Command::ActivateTab(i) => format!("tab:{i}"),
             Command::TagColor(color) => {
@@ -795,7 +808,12 @@ pub fn build(state: &MenuState) -> Vec<Menu> {
         recent.named(Command::OpenRecent(index), recent_label(path), !modal, None);
     }
     if state.recent.is_empty() {
-        recent.named(Command::OpenRecent(0), "No recent files", false, None);
+        recent.named(
+            Command::OpenRecent(0),
+            tr!("No recent files", "Нет недавних файлов"),
+            false,
+            None,
+        );
     }
     file.submenu(Command::OpenRecent(0).label(), recent.done());
     file.separator()
@@ -815,7 +833,12 @@ pub fn build(state: &MenuState) -> Vec<Menu> {
         );
     }
     if state.sessions.is_empty() {
-        sessions.named(Command::AttachSession(0), "No active sessions", false, None);
+        sessions.named(
+            Command::AttachSession(0),
+            tr!("No active sessions", "Нет активных сеансов"),
+            false,
+            None,
+        );
     }
     let interop = doc && !state.interop_busy;
     file.item(Command::ImportInterop, interop)
@@ -846,7 +869,7 @@ pub fn build(state: &MenuState) -> Vec<Menu> {
             .item(Command::Quit, true);
     }
     menus.push(Menu {
-        title: "File".into(),
+        title: tr!("File", "Файл").into(),
         entries: file.done(),
     });
 
@@ -882,7 +905,7 @@ pub fn build(state: &MenuState) -> Vec<Menu> {
         .item(Command::FindInView, function)
         .item(Command::Search, doc);
     menus.push(Menu {
-        title: "Edit".into(),
+        title: tr!("Edit", "Правка").into(),
         entries: edit.done(),
     });
 
@@ -914,7 +937,7 @@ pub fn build(state: &MenuState) -> Vec<Menu> {
         .item(Command::ZoomOut, can_zoom(zoom, false))
         .item(Command::ZoomReset, (zoom - 1.0).abs() > ZOOM_NEAR);
     menus.push(Menu {
-        title: "View".into(),
+        title: tr!("View", "Вид").into(),
         entries: view.done(),
     });
 
@@ -936,7 +959,7 @@ pub fn build(state: &MenuState) -> Vec<Menu> {
         .item(Command::NextTab, state.tabs.len() > 1 && !modal)
         .item(Command::PreviousTab, state.tabs.len() > 1 && !modal);
     menus.push(Menu {
-        title: "Go".into(),
+        title: tr!("Go", "Переход").into(),
         entries: go.done(),
     });
 
@@ -950,7 +973,7 @@ pub fn build(state: &MenuState) -> Vec<Menu> {
         .separator()
         .item(Command::ApplySignatures, interop);
     menus.push(Menu {
-        title: "Analysis".into(),
+        title: tr!("Analysis", "Анализ").into(),
         entries: analysis.done(),
     });
 
@@ -971,7 +994,7 @@ pub fn build(state: &MenuState) -> Vec<Menu> {
     let mut colors = Builder::new(state);
     colors.named(
         Command::TagColor(None),
-        "None",
+        tr!("None", "Без цвета"),
         has_tab,
         Some(state.active_color.is_none()),
     );
@@ -989,7 +1012,7 @@ pub fn build(state: &MenuState) -> Vec<Menu> {
     for (id, name) in &state.groups {
         group.named(
             Command::AddToGroup(*id),
-            format!("Add to “{name}”"),
+            tr_format!("Add to “{name}”", "Добавить в «{name}»"),
             tab,
             None,
         );
@@ -1004,13 +1027,13 @@ pub fn build(state: &MenuState) -> Vec<Menu> {
             state.active_group == Some(true),
         )
         .item(Command::CloseGroup, grouped);
-    window.submenu("Tab Group", group.done());
+    window.submenu(tr!("Tab Group", "Группа вкладок"), group.done());
     window.separator();
     for n in 1..=9 {
         let label = if n == 9 {
-            "Last Tab".to_owned()
+            tr!("Last Tab", "Последняя вкладка").to_owned()
         } else {
-            format!("Tab {n}")
+            tr_format!("Tab {n}", "Вкладка {n}")
         };
         let enabled = if n == 9 {
             has_tab
@@ -1034,8 +1057,9 @@ pub fn build(state: &MenuState) -> Vec<Menu> {
     if state.tabs.len() > WINDOW_MENU_TABS {
         window.named(
             Command::ToggleFiles,
-            format!(
+            tr_format!(
                 "{} more in the Files sidebar…",
+                "Ещё {} на панели файлов…",
                 state.tabs.len() - WINDOW_MENU_TABS
             ),
             true,
@@ -1046,7 +1070,7 @@ pub fn build(state: &MenuState) -> Vec<Menu> {
         window.separator().system(SystemItem::BringAllToFront);
     }
     menus.push(Menu {
-        title: "Window".into(),
+        title: tr!("Window", "Окно").into(),
         entries: window.done(),
     });
 
@@ -1057,7 +1081,7 @@ pub fn build(state: &MenuState) -> Vec<Menu> {
         help.separator().item(Command::About, true);
     }
     menus.push(Menu {
-        title: "Help".into(),
+        title: tr!("Help", "Справка").into(),
         entries: help.done(),
     });
     menus
@@ -1231,8 +1255,14 @@ pub fn keys_label(item: &Item, mac: bool) -> Option<String> {
     })?;
     let primary = shortcuts::label(shortcut, mac);
     Some(match (item.command, item.alternate) {
-        (Command::FindInView, _) => format!("{primary} in a code pane"),
-        (_, Some(alternate)) => format!("{primary} or {}", shortcuts::label(alternate, mac)),
+        (Command::FindInView, _) => {
+            tr_format!("{primary} in a code pane", "{primary} в панели кода")
+        }
+        (_, Some(alternate)) => tr_format!(
+            "{primary} or {}",
+            "{primary} или {}",
+            shortcuts::label(alternate, mac)
+        ),
         (_, None) => primary,
     })
 }
@@ -1245,13 +1275,13 @@ pub fn history_noun(kinds: &[&str]) -> &'static str {
     let comment = |kind: &&str| kind.ends_with("_comment");
     let ty = |kind: &&str| kind.starts_with("type.");
     if !kinds.is_empty() && kinds.iter().all(ty) {
-        "Type Change"
+        tr!("Type Change", "изменение типа")
     } else if !kinds.is_empty() && kinds.iter().all(name) {
-        "Rename"
+        tr!("Rename", "переименование")
     } else if !kinds.is_empty() && kinds.iter().all(comment) {
-        "Comment"
+        tr!("Comment", "комментарий")
     } else {
-        "Annotation"
+        tr!("Annotation", "аннотацию")
     }
 }
 

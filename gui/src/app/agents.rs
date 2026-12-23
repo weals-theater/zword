@@ -335,10 +335,12 @@ impl ZwordApp {
                     ui.set_max_width(NOTICE_WIDTH);
                     ui.label(crate::theme::text::ui(&notice.text));
                     ui.horizontal(|ui| {
-                        if target.is_some() && ui.add(widgets::action("Show")).clicked() {
+                        if target.is_some()
+                            && ui.add(widgets::action(tr!("Show", "Показать"))).clicked()
+                        {
                             show = true;
                         }
-                        if ui.add(widgets::action("Dismiss")).clicked() {
+                        if ui.add(widgets::action(tr!("Dismiss", "Скрыть"))).clicked() {
                             dismiss = true;
                         }
                     });
@@ -379,15 +381,16 @@ impl ZwordApp {
             if let Some(target) = self.tab_for_navigation(&binary) {
                 self.tabs[target].navigate_to(navigation);
                 let label = self.tab_label(target);
-                self.tabs[index]
-                    .state
-                    .activity
-                    .log(format!("Agent navigation shown in tab {label}"));
+                self.tabs[index].state.activity.log(tr_format!(
+                    "Agent navigation shown in tab {label}",
+                    "Переход агента показан на вкладке «{label}»"
+                ));
                 continue;
             }
             let at = self.open_session_tab(index, session, navigation);
-            self.tabs[index].state.activity.log(format!(
+            self.tabs[index].state.activity.log(tr_format!(
                 "Agent opened artifact {} in a new tab",
+                "Агент открыл объект {} в новой вкладке",
                 &binary[..8]
             ));
             if self.settings.follow_agents {
@@ -398,8 +401,9 @@ impl ZwordApp {
                     .file_name_for(&binary)
                     .unwrap_or_else(|| binary[..8].to_owned());
                 self.notice = Some(Notice {
-                    text: format!(
-                        "An agent in {source}'s session opened another file ({name}) in a new tab."
+                    text: tr_format!(
+                        "An agent in {source}'s session opened another file ({name}) in a new tab.",
+                        "Агент из сеанса «{source}» открыл другой файл ({name}) в новой вкладке."
                     ),
                     binary,
                     at: Instant::now(),

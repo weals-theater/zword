@@ -67,11 +67,11 @@ impl TypeKind {
             TypeKind::Union => "union",
             TypeKind::Enum => "enum",
             TypeKind::Typedef => "typedef",
-            TypeKind::Signature => "function",
-            TypeKind::Variable => "variable",
-            TypeKind::Global => "global",
-            TypeKind::DebugFile => "debug file",
-            TypeKind::Other => "other",
+            TypeKind::Signature => tr!("function", "функция"),
+            TypeKind::Variable => tr!("variable", "переменная"),
+            TypeKind::Global => tr!("global", "глобальная"),
+            TypeKind::DebugFile => tr!("debug file", "отладочный файл"),
+            TypeKind::Other => tr!("other", "прочее"),
         }
     }
 
@@ -160,31 +160,52 @@ impl TypeSource {
     /// The provenance mark, in sentence case.
     pub fn label(self) -> &'static str {
         match self {
-            TypeSource::Declared => "Declared",
-            TypeSource::DebugInfo => "Observed",
-            TypeSource::DebugInfoForced => "Observed, forced",
-            TypeSource::Imported => "Imported",
-            TypeSource::Builtin => "Built-in",
-            TypeSource::Unverified => "Unverified",
-            TypeSource::Inferred => "Inferred",
+            TypeSource::Declared => tr!("Declared", "Задан"),
+            TypeSource::DebugInfo => tr!("Observed", "Из файла"),
+            TypeSource::DebugInfoForced => tr!("Observed, forced", "Из файла, принудительно"),
+            TypeSource::Imported => tr!("Imported", "Импорт"),
+            TypeSource::Builtin => tr!("Built-in", "Встроенный"),
+            TypeSource::Unverified => tr!("Unverified", "Не проверен"),
+            TypeSource::Inferred => tr!("Inferred", "Выведен"),
         }
     }
 
     /// What the mark means.
     pub fn tip(self) -> &'static str {
         match self {
-            TypeSource::Declared => "Stated by a user or an agent. Zword infers no stored types.",
-            TypeSource::DebugInfo => "Read from a debug file whose identity matches the binary.",
+            TypeSource::Declared => tr!(
+                "Stated by a user or an agent. Zword infers no stored types.",
+                "Задан пользователем или агентом. Zword не выводит сохранённые типы автоматически."
+            ),
+            TypeSource::DebugInfo => tr!(
+                "Read from a debug file whose identity matches the binary.",
+                "Из отладочного файла, идентификатор которого совпадает с идентификатором программы."
+            ),
             TypeSource::DebugInfoForced => {
-                "Read from a debug file that did not match the binary; it was imported only because the import was forced."
+                tr!(
+                    "Read from a debug file that did not match the binary; it was imported only because the import was forced.",
+                    "Отладочный файл не соответствует программе. Импорт выполнен принудительно."
+                )
             }
-            TypeSource::Imported => "Stated by another tool and read by an import.",
-            TypeSource::Builtin => "From the built-in library of the binary's platform.",
+            TypeSource::Imported => tr!(
+                "Stated by another tool and read by an import.",
+                "Задан другой программой и получен при импорте."
+            ),
+            TypeSource::Builtin => tr!(
+                "From the built-in library of the binary's platform.",
+                "Из встроенной библиотеки для платформы этого файла."
+            ),
             TypeSource::Unverified => {
-                "The store names a source Zword could not verify; treat it as stated, not observed."
+                tr!(
+                    "The store names a source Zword could not verify; treat it as stated, not observed.",
+                    "Источник из хранилища не удалось проверить. Тип задан вручную или извне."
+                )
             }
             TypeSource::Inferred => {
-                "The decompiler inferred this layout from the accesses in the code; it is not stored."
+                tr!(
+                    "The decompiler inferred this layout from the accesses in the code; it is not stored.",
+                    "Декомпилятор вывел структуру по обращениям к данным в коде. Результат не сохранён."
+                )
             }
         }
     }
@@ -223,14 +244,14 @@ impl TypeFilter {
 
     pub fn label(self) -> &'static str {
         match self {
-            TypeFilter::All => "All",
-            TypeFilter::Structs => "Structs",
-            TypeFilter::Unions => "Unions",
-            TypeFilter::Enums => "Enums",
-            TypeFilter::Typedefs => "Typedefs",
-            TypeFilter::Functions => "Functions",
-            TypeFilter::Globals => "Globals",
-            TypeFilter::Builtin => "Built-in",
+            TypeFilter::All => tr!("All", "Все"),
+            TypeFilter::Structs => tr!("Structs", "Структуры"),
+            TypeFilter::Unions => tr!("Unions", "Объединения"),
+            TypeFilter::Enums => tr!("Enums", "Перечисления"),
+            TypeFilter::Typedefs => tr!("Typedefs", "Псевдонимы"),
+            TypeFilter::Functions => tr!("Functions", "Функции"),
+            TypeFilter::Globals => tr!("Globals", "Глобальные"),
+            TypeFilter::Builtin => tr!("Built-in", "Встроенные"),
         }
     }
 
@@ -460,14 +481,20 @@ impl TypePage {
             Status::Unsupported | Status::Failed => {
                 return Err(super::tools::reply_message(
                     reply,
-                    "The server could not list the types.",
+                    tr!(
+                        "The server could not list the types.",
+                        "Не удалось получить список типов."
+                    ),
                 ));
             }
             _ if reply["rows"].is_array() => {}
             _ => {
                 return Err(super::tools::reply_message(
                     reply,
-                    "The server's types answer has no rows.",
+                    tr!(
+                        "The server's types answer has no rows.",
+                        "В ответе сервера нет строк с типами."
+                    ),
                 ));
             }
         }
@@ -577,9 +604,12 @@ impl Diagnostic {
     /// "Line 2, column 5" (or the part known), empty when neither is.
     pub fn position(&self) -> String {
         match (self.line, self.column) {
-            (Some(line), Some(column)) => format!("Line {line}, column {column}"),
-            (Some(line), None) => format!("Line {line}"),
-            (None, Some(column)) => format!("Column {column}"),
+            (Some(line), Some(column)) => tr_format!(
+                "Line {line}, column {column}",
+                "Строка {line}, столбец {column}"
+            ),
+            (Some(line), None) => tr_format!("Line {line}", "Строка {line}"),
+            (None, Some(column)) => tr_format!("Column {column}", "Столбец {column}"),
             (None, None) => String::new(),
         }
     }
@@ -778,9 +808,16 @@ impl TypeLayout {
     pub fn summary(&self) -> String {
         let mut parts = Vec::new();
         match self.size {
-            Some(size) => parts.push(format!("Size {} ({})", hex(size), bytes(size))),
-            None if self.declaration_only => parts.push("Declared, not defined".to_owned()),
-            None => parts.push("Size unknown".to_owned()),
+            Some(size) => parts.push(tr_format!(
+                "Size {} ({})",
+                "Размер {} ({})",
+                hex(size),
+                bytes(size)
+            )),
+            None if self.declaration_only => {
+                parts.push(tr!("Declared, not defined", "Объявлен без определения").to_owned())
+            }
+            None => parts.push(tr!("Size unknown", "Размер неизвестен").to_owned()),
         }
         if let Some(align) = self.align {
             parts.push(format!("align {align}"));
@@ -790,7 +827,7 @@ impl TypeLayout {
         }
         let padding = self.padding();
         if padding > 0 {
-            parts.push(format!("{} padding", bytes(padding)));
+            parts.push(tr_format!("{} padding", "{} выравнивания", bytes(padding)));
         }
         parts.join(" · ")
     }
@@ -799,9 +836,9 @@ impl TypeLayout {
 /// "1 byte", "12 bytes".
 pub fn bytes(n: u64) -> String {
     if n == 1 {
-        "1 byte".to_owned()
+        tr!("1 byte", "1 байт").to_owned()
     } else {
-        format!("{n} bytes")
+        tr_format!("{n} bytes", "{n} байт")
     }
 }
 
@@ -869,7 +906,10 @@ impl DefineReply {
         {
             return Err(super::tools::reply_message(
                 reply,
-                &format!("The server answered {other} without a layout."),
+                &tr_format!(
+                    "The server answered {other} without a layout.",
+                    "Сервер вернул {other} без описания структуры."
+                ),
             ));
         }
         let strings = |value: &Value| -> Vec<String> {
@@ -898,7 +938,11 @@ impl DefineReply {
             errors.push(Diagnostic {
                 line: None,
                 column: None,
-                message: "the types changed since they were read".to_owned(),
+                message: tr!(
+                    "the types changed since they were read",
+                    "типы изменились с момента чтения"
+                )
+                .to_owned(),
             });
         }
         Ok(Self {
@@ -1078,14 +1122,14 @@ impl ApplyStatus {
     /// The word for the dialog: "Applied", "Partial", …
     pub fn label(&self) -> String {
         match self {
-            ApplyStatus::Applied => "Applied".into(),
-            ApplyStatus::Partial => "Partial".into(),
-            ApplyStatus::Unchanged => "Unchanged".into(),
-            ApplyStatus::Rejected => "Rejected".into(),
-            ApplyStatus::Conflict => "Conflict".into(),
-            ApplyStatus::Unsupported => "Unsupported".into(),
-            ApplyStatus::NotFound => "Not found".into(),
-            ApplyStatus::Failed => "Failed".into(),
+            ApplyStatus::Applied => tr!("Applied", "Применено").into(),
+            ApplyStatus::Partial => tr!("Partial", "Частично").into(),
+            ApplyStatus::Unchanged => tr!("Unchanged", "Без изменений").into(),
+            ApplyStatus::Rejected => tr!("Rejected", "Отклонено").into(),
+            ApplyStatus::Conflict => tr!("Conflict", "Конфликт").into(),
+            ApplyStatus::Unsupported => tr!("Unsupported", "Не поддерживается").into(),
+            ApplyStatus::NotFound => tr!("Not found", "Не найдено").into(),
+            ApplyStatus::Failed => tr!("Failed", "Ошибка").into(),
             ApplyStatus::Other(other) => capitalized(other),
         }
     }
@@ -1177,14 +1221,24 @@ pub fn remove_arguments(binary_id: &str, row: &TypeRow) -> Option<Value> {
 pub fn parse_removed(reply: &Value) -> Result<usize, String> {
     match reply["status"].as_str() {
         Some("applied" | "unchanged") => Ok(reply["removed"].as_u64().unwrap_or(0) as usize),
-        Some("conflict") => Err("The types changed since they were read. Try again.".into()),
+        Some("conflict") => Err(tr!(
+            "The types changed since they were read. Try again.",
+            "Типы изменились с момента чтения. Повторите попытку."
+        )
+        .into()),
         _ => {
             let errors = Diagnostic::list(&reply["errors"]);
             Err(errors
                 .first()
                 .map(Diagnostic::text)
                 .or_else(|| reply["message"].as_str().map(capitalized))
-                .unwrap_or_else(|| "The server did not remove the type.".into()))
+                .unwrap_or_else(|| {
+                    tr!(
+                        "The server did not remove the type.",
+                        "Сервер не удалил тип."
+                    )
+                    .into()
+                }))
         }
     }
 }

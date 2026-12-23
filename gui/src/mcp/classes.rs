@@ -296,7 +296,11 @@ impl ClassRow {
                     counts.push(crate::theme::text::counted(self.slots, "slot", "slots"));
                 }
                 if self.derived > 0 {
-                    counts.push(format!("{} derived", self.derived));
+                    counts.push(tr_format!(
+                        "{} derived",
+                        "производных классов — {}",
+                        self.derived
+                    ));
                 }
                 counts
             }
@@ -333,11 +337,11 @@ impl ClassRow {
         let kind = self.kind.as_deref()?;
         Some(
             match (self.source, kind) {
-                (ClassSource::Cpp, "class") => "Class without bases (RTTI)",
-                (ClassSource::Cpp, "si_class") => "Class with one public base (RTTI)",
-                (ClassSource::Cpp, "vmi_class") => "Class with several or virtual bases (RTTI)",
+                (ClassSource::Cpp, "class") => tr!("Class without bases (RTTI)", "Класс без базовых классов (RTTI)"),
+                (ClassSource::Cpp, "si_class") => tr!("Class with one public base (RTTI)", "Класс с одним открытым базовым классом (RTTI)"),
+                (ClassSource::Cpp, "vmi_class") => tr!("Class with several or virtual bases (RTTI)", "Несколько базовых классов или виртуальное наследование (RTTI)"),
                 (ClassSource::Cpp, _) if self.inferred => {
-                    "A vtable without RTTI, found from code that stores its address (inferred)"
+                    tr!("A vtable without RTTI, found from code that stores its address (inferred)", "Предполагаемая таблица виртуальных функций без RTTI, найденная по записи её адреса в коде")
                 }
                 (_, other) => return Some(crate::theme::text::sentence_case(other)),
             }
@@ -399,12 +403,21 @@ impl ClassPage {
         let Some(rows) = reply[key].as_array() else {
             if matches!(status, Status::Unsupported | Status::NotFound) || status.has_answer() {
                 return Ok(Self {
-                    message: Some(reply_message(reply, "The engine returned no class list.")),
+                    message: Some(reply_message(
+                        reply,
+                        tr!(
+                            "The engine returned no class list.",
+                            "Движок не вернул список классов."
+                        ),
+                    )),
                     status,
                     ..Self::default()
                 });
             }
-            return Err(reply_message(reply, "The server sent no classes."));
+            return Err(reply_message(
+                reply,
+                tr!("The server sent no classes.", "Сервер не вернул классы."),
+            ));
         };
         let parse = match source {
             ClassSource::Cpp => ClassRow::parse_cpp,
@@ -449,13 +462,22 @@ impl MetadataSummary {
             return Ok(Self {
                 unsupported: Some(reply_message(
                     reply,
-                    "Objective-C and Swift metadata are read from Mach-O images only.",
+                    tr!(
+                        "Objective-C and Swift metadata are read from Mach-O images only.",
+                        "Метаданные Objective-C и Swift читаются только из Mach-O."
+                    ),
                 )),
                 ..Self::default()
             });
         }
         if !status.has_answer() {
-            return Err(reply_message(reply, "The server read no metadata."));
+            return Err(reply_message(
+                reply,
+                tr!(
+                    "The server read no metadata.",
+                    "Сервер не прочитал метаданные."
+                ),
+            ));
         }
         Ok(Self {
             objc_classes: count(&reply["objc"]["classes"]),
@@ -608,7 +630,13 @@ impl CppClass {
         let status = Status::parse(&reply["status"]);
         let class = &reply["class"];
         if !class.is_object() {
-            let mut message = reply_message(reply, "The server did not read this class.");
+            let mut message = reply_message(
+                reply,
+                tr!(
+                    "The server did not read this class.",
+                    "Сервер не прочитал этот класс."
+                ),
+            );
             if let Some(similar) = reply["similar"].as_array().filter(|s| !s.is_empty()) {
                 let names: Vec<String> = similar
                     .iter()
@@ -755,7 +783,13 @@ impl ObjcClass {
     pub fn parse(reply: &Value) -> Result<Self, String> {
         let class = &reply["class"];
         if !class.is_object() {
-            return Err(reply_message(reply, "The server did not read this class."));
+            return Err(reply_message(
+                reply,
+                tr!(
+                    "The server did not read this class.",
+                    "Сервер не прочитал этот класс."
+                ),
+            ));
         }
         let text_list = |value: &Value| -> Vec<String> {
             value
@@ -900,7 +934,13 @@ impl SwiftType {
     pub fn parse(reply: &Value) -> Result<Self, String> {
         let ty = &reply["type"];
         if !ty.is_object() {
-            return Err(reply_message(reply, "The server did not read this type."));
+            return Err(reply_message(
+                reply,
+                tr!(
+                    "The server did not read this type.",
+                    "Сервер не прочитал этот тип."
+                ),
+            ));
         }
         Ok(Self {
             name: ty["qualified_name"]
@@ -1052,7 +1092,7 @@ fn origin_text(origin: Option<&str>) -> &'static str {
     match origin {
         Some("itanium_rtti") => "Itanium RTTI",
         Some("msvc_rtti") => "MSVC RTTI",
-        Some("vtable_store") => "found from code",
+        Some("vtable_store") => tr!("found from code", "найдено по коду"),
         Some("symbol") => "symbol",
         _ => "",
     }
@@ -1111,13 +1151,22 @@ fn cpp_members(class: &CppClass) -> Vec<Member> {
             detail = format!("virtual {detail}").trim().to_owned();
         }
         rows.push(
-            Member::new(MemberKind::Base, format!("Base {}", base.name))
-                .detail(detail)
-                .class(base.key.as_deref().unwrap_or(&base.name)),
+            Member::new(
+                MemberKind::Base,
+                tr_format!("Base {}", "Базовый класс {}", base.name),
+            )
+            .detail(detail)
+            .class(base.key.as_deref().unwrap_or(&base.name)),
         );
     }
     for derived in &class.derived {
-        rows.push(Member::new(MemberKind::Derived, format!("Derived {derived}")).class(derived));
+        rows.push(
+            Member::new(
+                MemberKind::Derived,
+                tr_format!("Derived {derived}", "Производный класс {derived}"),
+            )
+            .class(derived),
+        );
     }
     for table in &class.vtables {
         let mut detail = vec![crate::theme::text::counted(
@@ -1144,7 +1193,7 @@ fn cpp_members(class: &CppClass) -> Vec<Member> {
                 detail.push(name.clone());
             }
             if slot.pure {
-                detail.push("pure virtual".to_owned());
+                detail.push(tr!("pure virtual", "чисто виртуальный").to_owned());
             }
             if let Some(import) = &slot.import {
                 detail.push(format!("import {import}"));
@@ -1164,16 +1213,28 @@ fn cpp_members(class: &CppClass) -> Vec<Member> {
     for (kind, label, routines) in [
         (
             MemberKind::Constructor,
-            "Constructor",
+            tr!("Constructor", "Конструктор"),
             &class.constructors[..],
         ),
-        (MemberKind::Destructor, "Destructor", &class.destructors[..]),
-        (MemberKind::Method, "Method", &class.methods[..]),
+        (
+            MemberKind::Destructor,
+            tr!("Destructor", "Деструктор"),
+            &class.destructors[..],
+        ),
+        (
+            MemberKind::Method,
+            tr!("Method", "Метод"),
+            &class.methods[..],
+        ),
     ] {
         for routine in routines {
             let detail = match (&routine.name, routine.inferred) {
                 (Some(name), _) => name.clone(),
-                (None, true) => "writes the class's vtable".to_owned(),
+                (None, true) => tr!(
+                    "writes the class's vtable",
+                    "записывает таблицу виртуальных методов класса"
+                )
+                .to_owned(),
                 (None, false) => String::new(),
             };
             rows.push(
@@ -1197,7 +1258,10 @@ fn cpp_members(class: &CppClass) -> Vec<Member> {
 fn objc_members(class: &ObjcClass) -> Vec<Member> {
     let mut rows = Vec::new();
     if let Some(superclass) = &class.superclass {
-        let member = Member::new(MemberKind::Base, format!("Superclass {superclass}"));
+        let member = Member::new(
+            MemberKind::Base,
+            tr_format!("Superclass {superclass}", "Суперкласс {superclass}"),
+        );
         rows.push(if class.superclass_imported {
             member.detail("imported")
         } else {
@@ -1239,7 +1303,10 @@ fn objc_members(class: &ObjcClass) -> Vec<Member> {
         ));
     }
     if let Some(address) = class.address {
-        rows.push(Member::new(MemberKind::Record, "class object").at(Some(address), false));
+        rows.push(
+            Member::new(MemberKind::Record, tr!("class object", "объект класса"))
+                .at(Some(address), false),
+        );
     }
     rows
 }
@@ -1248,15 +1315,22 @@ fn swift_members(ty: &SwiftType) -> Vec<Member> {
     let mut rows = Vec::new();
     if let Some(superclass) = &ty.superclass {
         rows.push(
-            Member::new(MemberKind::Base, format!("Superclass {superclass}")).class(superclass),
+            Member::new(
+                MemberKind::Base,
+                tr_format!("Superclass {superclass}", "Суперкласс {superclass}"),
+            )
+            .class(superclass),
         );
     }
     if let Some(access) = ty.access_function {
         rows.push(
-            Member::new(MemberKind::AccessFunction, "Access function")
-                .detail("metadata accessor")
-                .at(Some(access), true)
-                .inferred(true),
+            Member::new(
+                MemberKind::AccessFunction,
+                tr!("Access function", "Функция доступа"),
+            )
+            .detail(tr!("metadata accessor", "доступ к метаданным"))
+            .at(Some(access), true)
+            .inferred(true),
         );
     }
     for field in &ty.fields {
@@ -1278,11 +1352,17 @@ fn swift_members(ty: &SwiftType) -> Vec<Member> {
     for conformance in &ty.conformances {
         rows.push(Member::new(
             MemberKind::Protocol,
-            format!("conforms to {conformance}"),
+            tr_format!("conforms to {conformance}", "соответствует {conformance}"),
         ));
     }
     if let Some(descriptor) = ty.descriptor {
-        rows.push(Member::new(MemberKind::Record, "type descriptor").at(Some(descriptor), false));
+        rows.push(
+            Member::new(
+                MemberKind::Record,
+                tr!("type descriptor", "дескриптор типа"),
+            )
+            .at(Some(descriptor), false),
+        );
     }
     rows
 }
@@ -1341,14 +1421,18 @@ impl GlobalFacts {
         if !status.has_answer() && reply["mapped"].is_null() {
             return Err(reply_message(
                 reply,
-                "The server did not resolve this address.",
+                tr!(
+                    "The server did not resolve this address.",
+                    "Сервер не распознал адрес."
+                ),
             ));
         }
         if let Some(answered) = parse_address(&reply["address"])
             && answered != address
         {
-            return Err(format!(
+            return Err(tr_format!(
                 "The server answered for {} instead of {}.",
+                "Сервер вернул {} вместо {}.",
                 hex(answered),
                 hex(address)
             ));
@@ -1522,9 +1606,9 @@ impl Access {
 
     pub fn label(self) -> &'static str {
         match self {
-            Access::Read => "read",
-            Access::Write => "write",
-            Access::Address => "address",
+            Access::Read => tr!("read", "чтение"),
+            Access::Write => tr!("write", "запись"),
+            Access::Address => tr!("address", "адрес"),
         }
     }
 }

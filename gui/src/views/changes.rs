@@ -95,8 +95,9 @@ impl RevertAsk {
     }
 
     pub fn by(author: &Author, entries: Vec<ChangedEntry>) -> Self {
-        let label = format!(
+        let label = tr_format!(
             "{} by {}",
+            "{} · автор {}",
             text::counted(entries.len(), "change", "changes"),
             author.label()
         );
@@ -359,9 +360,13 @@ impl ChangesFeed {
                 serde_json::json!({"binary_id": id, "limit": 1}),
                 current,
             )?;
-            reply["revision"]
-                .as_u64()
-                .ok_or_else(|| "annotations reply has no revision".to_owned())
+            reply["revision"].as_u64().ok_or_else(|| {
+                tr!(
+                    "annotations reply has no revision",
+                    "В ответе annotations нет номера версии"
+                )
+                .to_owned()
+            })
         });
         ctx.request_repaint_after(Duration::from_secs_f64(PROBE_SECS));
     }
@@ -483,10 +488,13 @@ impl ChangesFeed {
         cx: &FeedContext<'_>,
     ) -> Option<Action> {
         let Some((generation, binary_id)) = binary else {
-            widgets::pane_header(ui, "Changes", "");
+            widgets::pane_header(ui, tr!("Changes", "Изменения"), "");
             widgets::empty_state(
                 ui,
-                "Open a binary to see who changed its annotations.",
+                tr!(
+                    "Open a binary to see who changed its annotations.",
+                    "Откройте файл, чтобы просмотреть авторов правок."
+                ),
                 None,
             );
             return None;
@@ -510,8 +518,8 @@ impl ChangesFeed {
 
         let mut refresh = false;
         let meta = self.meta();
-        widgets::pane_header_with(ui, "Changes", &meta, cx.list.focused, |ui| {
-            if widgets::icon_button(ui, "↻", "Read the changes again").clicked() {
+        widgets::pane_header_with(ui, tr!("Changes", "Изменения"), &meta, cx.list.focused, |ui| {
+            if widgets::icon_button(ui, "↻", tr!("Read the changes again", "Загрузить изменения заново")).clicked() {
                 refresh = true;
             }
             if self.load.pending() || self.revert.pending() || self.olds_load.pending() {
@@ -520,8 +528,8 @@ impl ChangesFeed {
         })
         .0
         .on_hover_text(
-            "Each annotation by its newest change. Annotations are stated by a user or an \
-             agent, not observed or inferred by Zword. An entry removed since is not listed.",
+            tr!("Each annotation by its newest change. Annotations are stated by a user or an \
+             agent, not observed or inferred by Zword. An entry removed since is not listed.", "Аннотации упорядочены по последней правке. Это записи пользователей и агентов. Удалённые аннотации скрыты."),
         );
         if refresh {
             self.request_read(&ctx, worker, binary_id);
@@ -530,7 +538,10 @@ impl ChangesFeed {
             Some(Ok(read)) => Arc::clone(read),
             Some(Err(error)) => {
                 error_line(ui, error);
-                if ui.add(widgets::small_action("Retry")).clicked() {
+                if ui
+                    .add(widgets::small_action(tr!("Retry", "Повторить")))
+                    .clicked()
+                {
                     self.request_read(&ctx, worker, binary_id);
                 }
                 return None;
@@ -555,7 +566,11 @@ impl ChangesFeed {
             }
         }
         if let Some(ask) = &self.reverting {
-            ui.label(text::caption(format!("Reverting {}…", ask.label)));
+            ui.label(text::caption(tr_format!(
+                "Reverting {}…",
+                "Отмена правки «{}»…",
+                ask.label
+            )));
         }
         match &self.message {
             Some((false, notice)) => {
@@ -568,8 +583,9 @@ impl ChangesFeed {
         }
         if read.cut {
             ui.label(
-                text::caption(format!(
+                text::caption(tr_format!(
                     "{} Only the newest {} of {} are listed.",
+                    "{} Показаны только последние {} из общего числа ({}).",
                     text::WARN_GLYPH,
                     text::grouped(read.entries.len() as u64),
                     text::counted(read.total, "entry", "entries")
@@ -578,22 +594,38 @@ impl ChangesFeed {
             );
         }
         if let Some(error) = &self.olds_error {
-            warning_line(ui, "Earlier values could not be read.").on_hover_text(error);
+            warning_line(
+                ui,
+                tr!(
+                    "Earlier values could not be read.",
+                    "Не удалось прочесть предыдущие значения."
+                ),
+            )
+            .on_hover_text(error);
         }
         if read.entries.is_empty() {
             widgets::empty_state(
                 ui,
-                "No annotations yet. Renames, comments and notes by you and by agents show here.",
+                tr!(
+                    "No annotations yet. Renames, comments and notes by you and by agents show here.",
+                    "Аннотаций пока нет. Здесь появятся переименования, комментарии и заметки пользователей и агентов."
+                ),
                 None,
             );
             return None;
         }
         if self.order.is_empty() {
-            let who = self.filter.as_ref().map_or("this author", Author::label);
+            let who = self
+                .filter
+                .as_ref()
+                .map_or(tr!("this author", "этот автор"), Author::label);
             if widgets::empty_state(
                 ui,
-                &format!("No entries were last changed by {who}."),
-                Some("Show All"),
+                &tr_format!(
+                    "No entries were last changed by {who}.",
+                    "Нет записей, где последнюю правку внёс {who}."
+                ),
+                Some(tr!("Show All", "Показать все")),
             ) {
                 self.filter = None;
             }
@@ -648,8 +680,9 @@ impl ChangesFeed {
         let total = read.entries.len();
         let authors = authors(&read.entries).len();
         match &self.filter {
-            Some(_) => format!(
+            Some(_) => tr_format!(
                 "{} of {}",
+                "{} из общего числа ({})",
                 text::grouped(self.order.len() as u64),
                 text::counted(total, "change", "changes")
             ),
@@ -667,16 +700,19 @@ impl ChangesFeed {
         let counts = authors(&read.entries);
         let mut ask = None;
         ui.horizontal(|ui| {
-            ui.label(text::caption("Author").color(DARK.text_muted));
+            ui.label(text::caption(tr!("Author", "Автор")).color(DARK.text_muted));
             let shown = match &self.filter {
                 Some(author) => author_choice(author, counts.get(author).copied().unwrap_or(0)),
-                None => "All authors".to_owned(),
+                None => tr!("All authors", "Все авторы").to_owned(),
             };
             egui::ComboBox::from_id_salt("changes_author")
                 .selected_text(text::ui(shown))
                 .show_ui(ui, |ui| {
                     if ui
-                        .selectable_label(self.filter.is_none(), text::ui("All authors"))
+                        .selectable_label(
+                            self.filter.is_none(),
+                            text::ui(tr!("All authors", "Все авторы")),
+                        )
                         .clicked()
                     {
                         self.filter = None;
@@ -699,16 +735,23 @@ impl ChangesFeed {
                 .map(|author| by_author(&read.entries, author))
                 .unwrap_or_default();
             let reason = match &self.filter {
-                None => Some("Pick an author first"),
-                Some(_) if entries.is_empty() => {
-                    Some("No entries were last changed by this author")
+                None => Some(tr!("Pick an author first", "Сначала выберите автора")),
+                Some(_) if entries.is_empty() => Some(tr!(
+                    "No entries were last changed by this author",
+                    "Нет записей, где последнюю правку внёс этот автор"
+                )),
+                Some(_) if self.revert.pending() => {
+                    Some(tr!("A revert is being written", "Идёт отмена правки"))
                 }
-                Some(_) if self.revert.pending() => Some("A revert is being written"),
                 Some(_) => None,
             };
             let label = match &self.filter {
-                Some(author) => format!("Revert All by {}…", author.label()),
-                None => "Revert All by Author…".to_owned(),
+                Some(author) => tr_format!(
+                    "Revert All by {}…",
+                    "Отменить все правки автора «{}»…",
+                    author.label()
+                ),
+                None => tr!("Revert All by Author…", "Отменить все правки автора…").to_owned(),
             };
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if widgets::action_with_hint(ui, &label, None, reason).clicked()
@@ -730,33 +773,37 @@ impl ChangesFeed {
         let order = &self.order;
         let author_width = measure
             .caption_widest(ui, entries.iter().map(|entry| entry.author.label()))
-            .max(measure.caption(ui, "Author ▼"));
+            .max(measure.caption(ui, tr!("Author ▼", "Автор ▼")));
         let kind_width = measure
             .caption_widest(ui, entries.iter().map(|entry| kind_label(entry)))
-            .max(measure.caption(ui, "Kind ▼"));
-        let revert_width = measure.caption(ui, "Revert") + 2.0 * ui.spacing().button_padding.x;
+            .max(measure.caption(ui, tr!("Kind ▼", "Вид ▼")));
+        let revert_width =
+            measure.caption(ui, tr!("Revert", "Откатить")) + 2.0 * ui.spacing().button_padding.x;
         let columns = [
             ListColumn::new(
-                "Time",
+                tr!("Time", "Время"),
                 Col::fixed(
                     measure
                         .caption(ui, "00:00:00")
-                        .max(measure.caption(ui, "Time ▼")),
+                        .max(measure.caption(ui, tr!("Time ▼", "Время ▼"))),
                 )
                 .optional(3),
             )
             .sortable(),
             ListColumn::new(
-                "Author",
-                Col::flex(author_width, measure.caption(ui, "Auth…")),
+                tr!("Author", "Автор"),
+                Col::flex(author_width, measure.caption(ui, tr!("Auth…", "Авт…"))),
             )
             .sortable(),
-            ListColumn::new("Kind", Col::fixed(kind_width).optional(2)).sortable(),
+            ListColumn::new(tr!("Kind", "Вид"), Col::fixed(kind_width).optional(2)).sortable(),
             // "old → new" keeps room for two names; the function (often the
             // same name) leaves first.
-            ListColumn::new("Change", Col::flex(measure.mono(48), measure.mono(22))),
             ListColumn::new(
-                "Function",
+                tr!("Change", "Правка"),
+                Col::flex(measure.mono(48), measure.mono(22)),
+            ),
+            ListColumn::new(
+                tr!("Function", "Функция"),
                 Col::flex(measure.mono(20), measure.mono(14))
                     .optional(1)
                     .yielding(),
@@ -776,7 +823,7 @@ impl ChangesFeed {
             let one = ui
                 .add_enabled(
                     reason.is_none(),
-                    egui::Button::new(text::ui("Revert This Change")),
+                    egui::Button::new(text::ui(tr!("Revert This Change", "Отменить правку"))),
                 )
                 .on_disabled_hover_text(reason.unwrap_or_default());
             if one.clicked() {
@@ -785,15 +832,20 @@ impl ChangesFeed {
             }
             let all = ui.add_enabled(
                 !reverting,
-                egui::Button::new(text::ui(format!("Revert All by {}…", entry.author.label()))),
+                egui::Button::new(text::ui(tr_format!(
+                    "Revert All by {}…",
+                    "Отменить все правки автора «{}»…",
+                    entry.author.label()
+                ))),
             );
             if all.clicked() {
                 menu_pick = Some((row, true));
                 ui.close();
             }
             if ui
-                .add(egui::Button::new(text::ui(format!(
+                .add(egui::Button::new(text::ui(tr_format!(
                     "Show Only {}",
+                    "Показать только «{}»",
                     entry.author.label()
                 ))))
                 .clicked()
@@ -807,7 +859,7 @@ impl ChangesFeed {
             .map(|entry| measure.caption_estimate(entry.author.label()))
             .fold(0.0, f32::max)
             * 1.2
-            + measure.caption(ui, "Revert All by …") * 1.2
+            + measure.caption(ui, tr!("Revert All by …", "Отменить все правки автора «…»")) * 1.2
             + tokens::S6;
         let out = list_table_with(
             ui,
@@ -842,9 +894,13 @@ impl ChangesFeed {
                         let reason = revert_blocked(entry, olds.get(&row_key(entry)), reverting);
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             let response = ui
-                                .add_enabled(reason.is_none(), widgets::small_action("Revert"))
-                                .on_hover_text(format!(
+                                .add_enabled(
+                                    reason.is_none(),
+                                    widgets::small_action(tr!("Revert", "Откатить")),
+                                )
+                                .on_hover_text(tr_format!(
                                     "Revert this change: {}",
+                                    "Отменить правку · {}",
                                     revert_hint(entry, olds.get(&row_key(entry)), cx)
                                 ));
                             let response = match reason {
@@ -912,21 +968,24 @@ struct Picked {
 /// ([`ChangesFeed::press_confirm`]); Escape there cancels it
 /// ([`ChangesFeed::cancel_confirm`]).
 fn confirm_strip(ui: &mut Ui, ask: &RevertAsk, busy: bool, keys: bool) -> Option<DialogButton> {
-    let who = ask.author.as_ref().map_or("the author", Author::label);
+    let who = ask
+        .author
+        .as_ref()
+        .map_or(tr!("the author", "автор"), Author::label);
     ui.add_space(tokens::S2);
-    ui.label(text::ui(format!(
-        "Revert {}? Each entry goes back to its value before {who} set it. If one changed \
-         since, nothing is written.",
+    ui.label(text::ui(tr_format!("Revert {}? Each entry goes back to its value before {who} set it. If one changed \
+         since, nothing is written.", "Отменить правки «{}»? Для каждой записи восстановится значение до правки автора «{who}». Если хотя бы одна запись уже изменена, операция будет отменена.",
         ask.label
     )));
-    let primary = format!(
+    let primary = tr_format!(
         "Revert {}",
-        text::counted(ask.entries.len(), "Change", "Changes")
+        "Откатить · {}",
+        text::counted(ask.entries.len(), tr!("Change", "change"), "Changes")
     );
     let height = 3.0 * tokens::S2 + tokens::HAIRLINE + tokens::ROW;
     let pressed = ui
         .allocate_ui(egui::vec2(ui.available_width(), height), |ui| {
-            widgets::confirm_buttons(ui, "Cancel", &primary, !busy, keys)
+            widgets::confirm_buttons(ui, tr!("Cancel", "Отмена"), &primary, !busy, keys)
         })
         .inner;
     widgets::rule(ui);
@@ -994,16 +1053,16 @@ pub fn display_order(
 /// The kind as the Kind column says it.
 pub fn kind_label(entry: &ChangedEntry) -> &'static str {
     match entry.kind.as_str() {
-        FUNCTION_NAME => "Function name",
-        FUNCTION_COMMENT => "Function comment",
-        ADDRESS_COMMENT => "Comment",
-        GLOBAL_NAME => "Global name",
-        VARIABLE_NAME => "Variable name",
-        NOTE if entry.address().is_some() => "Bookmark",
-        NOTE => "Note",
-        TAG => "Tag",
-        FUNCTION_DEFINITION => "Function start",
-        _ => "Other",
+        FUNCTION_NAME => tr!("Function name", "Имя функции"),
+        FUNCTION_COMMENT => tr!("Function comment", "Комментарий функции"),
+        ADDRESS_COMMENT => tr!("Comment", "Комментарий"),
+        GLOBAL_NAME => tr!("Global name", "Глобальное имя"),
+        VARIABLE_NAME => tr!("Variable name", "Имя переменной"),
+        NOTE if entry.address().is_some() => tr!("Bookmark", "Закладка"),
+        NOTE => tr!("Note", "Заметка"),
+        TAG => tr!("Tag", "Метка"),
+        FUNCTION_DEFINITION => tr!("Function start", "Начало функции"),
+        _ => tr!("Other", "Другое"),
     }
 }
 
@@ -1015,10 +1074,10 @@ fn is_name(kind: &str) -> bool {
 /// A value as a cell shows it: its first line, cut to [`QUOTED`].
 pub fn shown_value(kind: &str, value: &Value) -> String {
     let full = match kind {
-        TAG => "tagged".to_owned(),
+        TAG => tr!("tagged", "с меткой").to_owned(),
         FUNCTION_DEFINITION => match value["arm_mode"].as_str() {
-            Some(mode) => format!("defined ({mode})"),
-            None => "defined".to_owned(),
+            Some(mode) => tr_format!("defined ({mode})", "задано ({mode})"),
+            None => tr!("defined", "задано").to_owned(),
         },
         _ if value.is_string() || value["name"].is_string() => value_text(value),
         _ => value.to_string(),
@@ -1041,12 +1100,13 @@ fn shown_earlier(entry: &ChangedEntry, earlier: Option<&Earlier>, cx: &FeedConte
             FUNCTION_NAME => entry
                 .address()
                 .and_then(cx.engine_name)
-                .unwrap_or_else(|| "none".into()),
-            VARIABLE_NAME => text::display_label(entry.variable().unwrap_or("none")),
-            GLOBAL_NAME => entry
-                .address()
-                .map_or_else(|| "none".into(), |address| format!("dat_{address:x}")),
-            _ => "none".into(),
+                .unwrap_or_else(|| tr!("none", "нет").into()),
+            VARIABLE_NAME => text::display_label(entry.variable().unwrap_or(tr!("none", "нет"))),
+            GLOBAL_NAME => entry.address().map_or_else(
+                || tr!("none", "нет").into(),
+                |address| format!("dat_{address:x}"),
+            ),
+            _ => tr!("none", "нет").into(),
         },
         Some(Earlier::Unknown(_)) => "?".into(),
         None => text::ELLIPSIS.into(),
@@ -1058,8 +1118,16 @@ fn change_label(entry: &ChangedEntry) -> String {
     let what = kind_label(entry).to_lowercase();
     let value = shown_value(&entry.kind, &entry.value);
     match entry.address() {
-        Some(address) => format!("{what} “{value}” at {}", text::addr(address)),
-        None => format!("{what} {} “{value}”", text::display_label(&entry.key)),
+        Some(address) => tr_format!(
+            "{what} “{value}” at {}",
+            "{what} «{value}» по адресу {}",
+            text::addr(address)
+        ),
+        None => tr_format!(
+            "{what} {} “{value}”",
+            "{what} {} «{value}»",
+            text::display_label(&entry.key)
+        ),
     }
 }
 
@@ -1070,12 +1138,18 @@ fn revert_blocked<'a>(
     reverting: bool,
 ) -> Option<&'a str> {
     if reverting {
-        return Some("A revert is being written");
+        return Some(tr!("A revert is being written", "Идёт отмена правки"));
     }
     if revertible_kind(&entry.kind).is_none() {
         return Some(match entry.kind.as_str() {
-            FUNCTION_DEFINITION => "Function starts are changed with Define Function",
-            _ => "Zword cannot revert this kind of entry",
+            FUNCTION_DEFINITION => tr!(
+                "Function starts are changed with Define Function",
+                "Для изменения начала функции используйте команду определения функции"
+            ),
+            _ => tr!(
+                "Zword cannot revert this kind of entry",
+                "Zword не может отменять записи этого вида"
+            ),
         });
     }
     match earlier {
@@ -1087,10 +1161,22 @@ fn revert_blocked<'a>(
 /// What a row's revert writes: "back to “sub_100000f00”".
 fn revert_hint(entry: &ChangedEntry, earlier: Option<&Earlier>, cx: &FeedContext<'_>) -> String {
     match earlier {
-        Some(Earlier::Known(Some(_))) => format!("back to “{}”", shown_earlier(entry, earlier, cx)),
-        Some(Earlier::Known(None)) => "it had no entry before; the entry is removed".into(),
+        Some(Earlier::Known(Some(_))) => tr_format!(
+            "back to “{}”",
+            "вернуть «{}»",
+            shown_earlier(entry, earlier, cx)
+        ),
+        Some(Earlier::Known(None)) => tr!(
+            "it had no entry before; the entry is removed",
+            "записи не было, она будет удалена"
+        )
+        .into(),
         Some(Earlier::Unknown(reason)) => reason.clone(),
-        None => "its earlier value is being read".into(),
+        None => tr!(
+            "its earlier value is being read",
+            "идёт чтение предыдущего значения"
+        )
+        .into(),
     }
 }
 
@@ -1149,8 +1235,9 @@ fn time_cell(ui: &mut Ui, entry: &ChangedEntry) {
     crate::overview::cell(
         ui,
         text::caption(&shown).color(DARK.text_muted),
-        Some(&format!(
+        Some(&tr_format!(
             "{clock} · {} · revision {}",
+            "{clock} · {} · версия {}",
             crate::views::agents_panel::ago(ago),
             entry.revision
         )),
@@ -1172,19 +1259,31 @@ fn change_cell(ui: &mut Ui, entry: &ChangedEntry, earlier: Option<&Earlier>, cx:
         (arrow, fonts::caption(), DARK.text_weak),
         (&new, font, color),
     ]);
-    let mut hover = format!("Now: {}", full_value(&entry.kind, &entry.value));
+    let mut hover = tr_format!(
+        "Now: {}",
+        "Сейчас — {}",
+        full_value(&entry.kind, &entry.value)
+    );
     match earlier {
         Some(Earlier::Known(Some(value))) => {
-            hover.push_str(&format!("\nWas: {}", full_value(&entry.kind, value)));
+            hover.push_str(&tr_format!(
+                "\nWas: {}",
+                "\nРаньше — {}",
+                full_value(&entry.kind, value)
+            ));
         }
         Some(Earlier::Known(None)) => {
-            hover.push_str(&format!("\nWas: no entry ({old})"));
+            hover.push_str(&tr_format!(
+                "\nWas: no entry ({old})",
+                "\nРаньше записи не было ({old})"
+            ));
         }
-        Some(Earlier::Unknown(reason)) => hover.push_str(&format!(
+        Some(Earlier::Unknown(reason)) => hover.push_str(&tr_format!(
             "\nWas: not known. {}",
+            "\nПредыдущее значение неизвестно. {}",
             text::display_label(reason)
         )),
-        None => hover.push_str("\nWas: reading…"),
+        None => hover.push_str(tr!("\nWas: reading…", "\nЧтение предыдущего значения…")),
     }
     crate::overview::cell(ui, job, Some(&hover));
 }
@@ -1218,7 +1317,11 @@ fn function_cell(ui: &mut Ui, entry: &ChangedEntry, cx: &FeedContext<'_>) {
     crate::overview::cell(
         ui,
         text::code(&name).color(DARK.text),
-        Some(&format!("{name} at {}", text::addr(function))),
+        Some(&tr_format!(
+            "{name} at {}",
+            "{name} по адресу {}",
+            text::addr(function)
+        )),
     );
 }
 
@@ -1251,17 +1354,19 @@ pub fn done_event(ask: &RevertAsk, done: RevertDone) -> FeedEvent {
                 .any(|(entry, _)| matches!(entry.kind.as_str(), NOTE | ADDRESS_COMMENT));
             let what = if ask.author.is_some() {
                 let who = ask.author.as_ref().map_or("", Author::label);
-                format!(
+                tr_format!(
                     "{} by {who}",
+                    "{} · автор {who}",
                     text::counted(done.written.len(), "change", "changes")
                 )
             } else {
                 ask.label.clone()
             };
-            let mut notice = format!("Reverted {what}");
+            let mut notice = tr_format!("Reverted {what}", "Отменено · {what}");
             if !done.skipped.is_empty() {
-                notice.push_str(&format!(
+                notice.push_str(&tr_format!(
                     "; {} could not be (see the Log)",
+                    ", не удалось отменить {} (см. журнал)",
                     text::grouped(done.skipped.len() as u64)
                 ));
             }
@@ -1273,21 +1378,23 @@ pub fn done_event(ask: &RevertAsk, done: RevertDone) -> FeedEvent {
             }
         }
         Some(Reverted::Conflict(reason)) => FeedEvent::Refused {
-            notice: format!("Cannot revert: {reason}"),
-            log: format!(
+            notice: tr_format!("Cannot revert: {reason}", "Не удалось отменить · {reason}"),
+            log: tr_format!(
                 "Cannot revert {} ({reason}). Nothing was changed.",
+                "Не удалось отменить «{}» ({reason}). Изменений нет.",
                 ask.label
             ),
         },
         None => {
-            let reason = done
-                .skipped
-                .first()
-                .map_or("nothing to revert", |(_, reason)| reason.as_str());
+            let reason = done.skipped.first().map_or(
+                tr!("nothing to revert", "нечего отменять"),
+                |(_, reason)| reason.as_str(),
+            );
             FeedEvent::Refused {
-                notice: format!("Cannot revert: {reason}"),
-                log: format!(
+                notice: tr_format!("Cannot revert: {reason}", "Не удалось отменить · {reason}"),
+                log: tr_format!(
                     "Cannot revert {}. Nothing was changed.{skipped_log}",
+                    "Не удалось отменить «{}». Изменений нет.{skipped_log}",
                     ask.label
                 ),
             }
@@ -1297,10 +1404,17 @@ pub fn done_event(ask: &RevertAsk, done: RevertDone) -> FeedEvent {
 
 /// The notice and Log line for a revert that failed.
 fn failed_event(ask: Option<&RevertAsk>, message: &str) -> FeedEvent {
-    let label = ask.map_or("the change", |ask| ask.label.as_str());
+    let label = ask.map_or(tr!("the change", "правка"), |ask| ask.label.as_str());
     FeedEvent::Refused {
-        notice: format!("Revert failed: {}", text::error_text(message).message),
-        log: format!("Revert of {label} failed: {message}"),
+        notice: tr_format!(
+            "Revert failed: {}",
+            "Ошибка отмены · {}",
+            text::error_text(message).message
+        ),
+        log: tr_format!(
+            "Revert of {label} failed: {message}",
+            "Ошибка отмены «{label}» · {message}"
+        ),
     }
 }
 

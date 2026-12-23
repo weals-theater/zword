@@ -79,6 +79,23 @@ impl DetailPanel {
     ];
 
     pub fn label(self) -> &'static str {
+        if crate::i18n::russian() {
+            match self {
+                Self::Disassembly => return "Дизассемблер",
+                Self::References => return "Ссылки",
+                Self::Strings => return "Строки",
+                Self::Graph => return "Граф",
+                Self::Overview => return "Обзор",
+                Self::Search => return "Поиск",
+                Self::Bookmarks => return "Закладки",
+                Self::Changes => return "Изменения",
+                Self::Classes => return "Классы",
+                Self::Globals => return "Глобальные данные",
+                Self::Diff => return "Сравнение",
+                Self::Types => return "Типы",
+                Self::Hex | Self::Ir | Self::Ssa | Self::Hir => {}
+            }
+        }
         Self::ALL
             .iter()
             .find(|(panel, _)| *panel == self)
@@ -112,6 +129,7 @@ pub fn shown_panels(
     DetailPanel::ALL
         .into_iter()
         .filter(|(panel, _)| *panel == active || !hidden.contains(panel))
+        .map(|(panel, _)| (panel, panel.label()))
         .collect()
 }
 
@@ -175,11 +193,11 @@ impl RefMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            RefMode::Callers => "Callers",
-            RefMode::Callees => "Callees",
-            RefMode::Xrefs => "Xrefs",
-            RefMode::Flow => "Flow",
-            RefMode::Calls => "Calls",
+            RefMode::Callers => tr!("Callers", "Вызывающие"),
+            RefMode::Callees => tr!("Callees", "Вызываемые"),
+            RefMode::Xrefs => tr!("Xrefs", "Перекрёстные"),
+            RefMode::Flow => tr!("Flow", "Поток"),
+            RefMode::Calls => tr!("Calls", "Вызовы"),
         }
     }
 
@@ -290,8 +308,13 @@ impl<T> Paged<T> {
                     }
                 }
                 if page.next.is_some() && self.next.is_none() {
-                    self.warnings
-                        .push("The server returned a non-advancing page offset.".into());
+                    self.warnings.push(
+                        tr!(
+                            "The server returned a non-advancing page offset.",
+                            "Сервер не увеличил смещение следующей страницы."
+                        )
+                        .into(),
+                    );
                 }
             }
             Err(message) => self.error = Some((offset, message)),
@@ -342,7 +365,12 @@ impl<T> Paged<T> {
                     status_badge(ui, status, &self.warnings.join("\n"));
                 } else if !self.warnings.is_empty() {
                     ui.label(
-                        text::caption(format!("{} Warnings", text::WARN_GLYPH)).color(DARK.warn),
+                        text::caption(tr_format!(
+                            "{} Warnings",
+                            "{} Предупреждения",
+                            text::WARN_GLYPH
+                        ))
+                        .color(DARK.warn),
                     )
                     .on_hover_text(self.warnings.join("\n"));
                 }
@@ -355,7 +383,10 @@ impl<T> Paged<T> {
         if let Some((offset, message)) = &self.error {
             ui.horizontal(|ui| {
                 error_line(ui, message);
-                if ui.add(widgets::small_action("Retry")).clicked() {
+                if ui
+                    .add(widgets::small_action(tr!("Retry", "Повторить")))
+                    .clicked()
+                {
                     action = Some(Action::Page(*offset));
                 }
             });
@@ -389,8 +420,9 @@ impl<T> Paged<T> {
 /// the noun's plural.
 pub fn count_line(loaded: usize, total: Option<usize>, (one, many): (&str, &str)) -> String {
     match total.filter(|&total| total > loaded) {
-        Some(total) => format!(
+        Some(total) => tr_format!(
             "{} of {}",
+            "{1} · загружено {0}",
             text::grouped(loaded as u64),
             text::counted(total, one, many)
         ),
@@ -668,8 +700,9 @@ pub fn list_table_with(
                             .filter(|i| !widths.iter().any(|&(shown, _)| shown == *i))
                             .map(|i| columns[i].label)
                             .collect();
-                        response.on_hover_text(format!(
+                        response.on_hover_text(tr_format!(
                             "Widen the inspector to show {}",
+                            "Расширьте панель, чтобы показать {}",
                             hidden.join(", ")
                         ));
                     }
@@ -807,10 +840,21 @@ pub fn reference_modes(ui: &mut Ui, mode: RefMode) -> Option<Action> {
                 action = Some(Action::ReferenceMode(choice));
             }
         }
-        ui.label(text::caption("Inferred").color(DARK.inferred))
-            .on_hover_text("References come from decoded direct transfers and operands");
+        ui.label(text::caption(tr!("Inferred", "Вывод")).color(DARK.inferred))
+            .on_hover_text(tr!(
+                "References come from decoded direct transfers and operands",
+                "Ссылки определены по прямым переходам и операндам декодированных инструкций"
+            ));
     });
     action
+}
+
+/// Genitive plural for messages about a list of callers or callees.
+pub(super) fn reference_plural(direction: ReferenceDirection) -> &'static str {
+    match direction {
+        ReferenceDirection::Callers => tr!("callers", "вызывающих функций"),
+        ReferenceDirection::Callees => tr!("callees", "вызываемых функций"),
+    }
 }
 
 /// Callers or Callees of the open function as a table: Address, Name (with
@@ -826,7 +870,14 @@ pub fn references_with(
     cx: &ListContext<'_>,
 ) -> Option<Action> {
     let Some(function) = function else {
-        widgets::empty_state(ui, "Select a function to see its references.", None);
+        widgets::empty_state(
+            ui,
+            tr!(
+                "Select a function to see its references.",
+                "Выберите функцию для просмотра ссылок."
+            ),
+            None,
+        );
         return None;
     };
     let noun = match direction {
@@ -836,12 +887,14 @@ pub fn references_with(
     let mut action = page.status_line(ui, noun);
     if page.rows.is_empty() {
         if page.status.as_ref().is_some_and(Status::has_answer) {
+            let plural = reference_plural(direction);
             let message = if page.status == Some(Status::Complete) {
-                format!("No {} found.", noun.1)
+                tr_format!("No {} found.", "Не найдено {}.", plural)
             } else {
-                format!(
+                tr_format!(
                     "No {} found. The index is partial, so this is not evidence of none.",
-                    noun.1
+                    "Не найдено {}. Индекс неполный, возможны пропуски.",
+                    plural
                 )
             };
             widgets::empty_state(ui, &message, None);
@@ -874,17 +927,23 @@ pub fn references_with(
         .map(|(name, kind)| name.chars().count() + kind.as_ref().map_or(0, |k| k.len() + 3))
         .max()
         .unwrap_or(8);
-    let sites = measure.mono(digits).max(measure.caption(ui, "99 sites"));
+    let sites = measure
+        .mono(digits)
+        .max(measure.caption(ui, tr!("99 sites", "99 мест")));
     let columns = [
         ListColumn::new(
-            "Address",
-            Col::fixed(measure.mono(digits).max(measure.caption(ui, "Address"))),
+            tr!("Address", "Адрес"),
+            Col::fixed(
+                measure
+                    .mono(digits)
+                    .max(measure.caption(ui, tr!("Address", "Адрес"))),
+            ),
         ),
         ListColumn::new(
-            "Name",
+            tr!("Name", "Имя"),
             Col::flex(measure.mono(widest_name), measure.mono(10)),
         ),
-        ListColumn::new("Sites", Col::fixed(sites).optional(1)),
+        ListColumn::new(tr!("Sites", "Места"), Col::fixed(sites).optional(1)),
     ];
     let mut site_pick = None;
     let out = list_table(
@@ -919,7 +978,11 @@ pub fn references_with(
                         } else {
                             (
                                 DARK.observed_bytes,
-                                format!("{}: an import slot, not code", text::addr(address)),
+                                tr_format!(
+                                    "{}: an import slot, not code",
+                                    "{} — слот импорта, здесь нет кода",
+                                    text::addr(address)
+                                ),
                             )
                         };
                         cell(
@@ -1052,14 +1115,20 @@ fn reference_tip(row: &ReferenceRow, name: &str, kind: Option<&str>) -> String {
         tip.push_str(&format!(" · {kind}"));
     }
     if let (Some(_), Some(original)) = (&row.annotated_name, &row.name) {
-        tip.push_str(&format!("\nEngine name {original}"));
+        tip.push_str(&tr_format!(
+            "\nEngine name {original}",
+            "\nИмя, заданное движком · {original}"
+        ));
     } else if let Some(original) = row.name.as_deref().filter(|raw| *raw != name) {
-        tip.push_str(&format!("\nSymbol {original}"));
+        tip.push_str(&tr_format!("\nSymbol {original}", "\nСимвол {original}"));
     }
     if let Some(library) = &row.library {
         tip.push_str(&format!("\n{library}"));
     }
-    tip.push_str("\nInferred from decoded instructions");
+    tip.push_str(tr!(
+        "\nInferred from decoded instructions",
+        "\nОпределено по декодированным инструкциям"
+    ));
     tip
 }
 
@@ -1073,7 +1142,10 @@ fn call_site_cell(ui: &mut Ui, row: &ReferenceRow, digits: usize) -> Option<u64>
                 cell(
                     ui,
                     text::caption(text::counted(count, "site", "sites")),
-                    Some("The engine left the site addresses out"),
+                    Some(tr!(
+                        "The engine left the site addresses out",
+                        "Движок пропустил адреса"
+                    )),
                 );
             }
             None
@@ -1082,7 +1154,11 @@ fn call_site_cell(ui: &mut Ui, row: &ReferenceRow, digits: usize) -> Option<u64>
             cell(
                 ui,
                 text::code(text::addr_col(site, digits)).color(DARK.observed),
-                Some(&format!("{}: the one site", text::addr(site))),
+                Some(&tr_format!(
+                    "{}: the one site",
+                    "{} — единственное место",
+                    text::addr(site)
+                )),
             );
             None
         }
@@ -1090,7 +1166,7 @@ fn call_site_cell(ui: &mut Ui, row: &ReferenceRow, digits: usize) -> Option<u64>
             let label = text::counted(count, "site", "sites");
             let response = ui
                 .add(widgets::small_action(&label))
-                .on_hover_text("Show the sites");
+                .on_hover_text(tr!("Show the sites", "Показать адреса"));
             let mut selected = None;
             egui::Popup::menu(&response).show(|ui| {
                 egui::ScrollArea::vertical()
@@ -1106,8 +1182,9 @@ fn call_site_cell(ui: &mut Ui, row: &ReferenceRow, digits: usize) -> Option<u64>
                             }
                         }
                         if count > sites.len() {
-                            ui.label(text::caption(format!(
+                            ui.label(text::caption(tr_format!(
                                 "{} more not listed",
+                                "Ещё {} не показано",
                                 text::grouped((count - sites.len()) as u64)
                             )));
                         }
@@ -1145,13 +1222,13 @@ impl StringColumn {
 
     pub fn label(self) -> &'static str {
         match self {
-            StringColumn::Address => "Address",
-            StringColumn::Offset => "Off",
-            StringColumn::Length => "Len",
-            StringColumn::Encoding => "Enc",
-            StringColumn::Section => "Section",
-            StringColumn::Refs => "Refs",
-            StringColumn::Text => "String",
+            StringColumn::Address => tr!("Address", "Адрес"),
+            StringColumn::Offset => tr!("Off", "Смещ."),
+            StringColumn::Length => tr!("Len", "Дл."),
+            StringColumn::Encoding => tr!("Enc", "Код."),
+            StringColumn::Section => tr!("Section", "Секция"),
+            StringColumn::Refs => tr!("Refs", "Ссыл."),
+            StringColumn::Text => tr!("String", "Строка"),
         }
     }
 
@@ -1399,12 +1476,17 @@ fn empty_strings(page: &Paged<StringRow>, applied: &str) -> String {
         || page.error.is_some()
         || page.total.is_some_and(|n| n > 0)
     {
-        "No matches in the strings indexed so far.".to_owned()
+        tr!(
+            "No matches in the strings indexed so far.",
+            "Среди проиндексированных строк совпадений нет."
+        )
+        .to_owned()
     } else if applied.is_empty() {
-        "No strings found.".to_owned()
+        tr!("No strings found.", "Строки не найдены.").to_owned()
     } else {
-        format!(
+        tr_format!(
             "No strings match \u{201c}{}\u{201d}.",
+            "Нет строк по запросу «{}».",
             text::display_label(applied)
         )
     }
@@ -1419,7 +1501,14 @@ pub fn strings_with(
     cx: &ListContext<'_>,
 ) -> Option<Action> {
     let Some((generation, binary_id)) = input.binary else {
-        widgets::empty_state(ui, "Open a binary to see its strings.", None);
+        widgets::empty_state(
+            ui,
+            tr!(
+                "Open a binary to see its strings.",
+                "Откройте файл, чтобы просмотреть его строки."
+            ),
+            None,
+        );
         return None;
     };
     let ctx = ui.ctx().clone();
@@ -1435,8 +1524,9 @@ pub fn strings_with(
         let id = ui.make_persistent_id("strings_filter");
         let output = egui::TextEdit::singleline(input.query)
             .id(id)
-            .hint_text(text::caption(format!(
+            .hint_text(text::caption(tr_format!(
                 "Filter strings ({})",
+                "Фильтр строк ({})",
                 text::key_hint(crate::shortcuts::FIND)
             )))
             .font(egui::TextStyle::Monospace)
@@ -1465,8 +1555,14 @@ pub fn strings_with(
             table.list.selected = Some(table.list.selected.unwrap_or(0));
         }
         let toggle = ui
-            .add(widgets::small_action("Mapped only").selected(table.mapped_only))
-            .on_hover_text("Hide strings outside every mapped segment (no address)");
+            .add(
+                widgets::small_action(tr!("Mapped only", "Только с адресом"))
+                    .selected(table.mapped_only),
+            )
+            .on_hover_text(tr!(
+                "Hide strings outside every mapped segment (no address)",
+                "Скрыть строки вне отображённых в память сегментов"
+            ));
         if toggle.clicked() {
             table.mapped_only = !table.mapped_only;
         }
@@ -1506,8 +1602,9 @@ pub fn strings_with(
     let natural = table.sort == NATURAL_SORT;
     // Sorting by anything but the engine's order needs every row.
     if !natural && !page.complete() {
-        ui.label(text::caption(format!(
+        ui.label(text::caption(tr_format!(
             "Sorting: loading {}",
+            "Сортировка · загрузка · {}",
             count_line(rows.len(), page.total(), ("string", "strings"))
         )));
     }
@@ -1519,8 +1616,9 @@ pub fn strings_with(
             .count();
         let mapped = rows.iter().filter(|row| row.address.is_some()).count();
         if counted < mapped {
-            ui.label(text::caption(format!(
+            ui.label(text::caption(tr_format!(
                 "Counting users: {} of {}",
+                "Подсчёт ссылок · {} из {}",
                 text::grouped(counted as u64),
                 text::grouped(mapped as u64)
             )));
@@ -1542,48 +1640,67 @@ pub fn strings_with(
     let text_chars = rows.iter().map(|row| row.text.len()).max().unwrap_or(0);
     let section_width = measure
         .caption_widest(ui, rows.iter().filter_map(|row| row.section.as_deref()))
-        .max(measure.caption(ui, "Section ▼"));
+        .max(measure.caption(ui, tr!("Section ▼", "Секция ▼")));
     let columns = [
         ListColumn::new(
-            "Address",
-            Col::fixed(measure.mono(digits).max(measure.caption(ui, "Address ▼"))),
+            tr!("Address", "Адрес"),
+            Col::fixed(
+                measure
+                    .mono(digits)
+                    .max(measure.caption(ui, tr!("Address ▼", "Адрес ▼"))),
+            ),
         )
         .sortable(),
         ListColumn::new(
-            "Off",
-            Col::fixed(measure.mono(offset_chars).max(measure.caption(ui, "Off ▼"))).optional(1),
+            tr!("Off", "Смещ."),
+            Col::fixed(
+                measure
+                    .mono(offset_chars)
+                    .max(measure.caption(ui, tr!("Off ▼", "Смещ. ▼"))),
+            )
+            .optional(1),
         )
         .numeric()
         .sortable(),
         ListColumn::new(
-            "Len",
-            Col::fixed(measure.mono(len_chars).max(measure.caption(ui, "Len ▼"))).optional(4),
+            tr!("Len", "Дл."),
+            Col::fixed(
+                measure
+                    .mono(len_chars)
+                    .max(measure.caption(ui, tr!("Len ▼", "Дл. ▼"))),
+            )
+            .optional(4),
         )
         .numeric()
         .sortable(),
         ListColumn::new(
-            "Enc",
+            tr!("Enc", "Код."),
             Col::fixed(
                 measure
                     .caption(ui, "utf16le")
-                    .max(measure.caption(ui, "Enc ▼")),
+                    .max(measure.caption(ui, tr!("Enc ▼", "Код. ▼"))),
             )
             .optional(3),
         )
         .sortable(),
         ListColumn::new(
-            "Section",
-            Col::flex(section_width, measure.caption(ui, "Sect…")).optional(2),
+            tr!("Section", "Секция"),
+            Col::flex(section_width, measure.caption(ui, tr!("Sect…", "Сек…"))).optional(2),
         )
         .sortable(),
         ListColumn::new(
-            "Refs",
-            Col::fixed(measure.mono(4).max(measure.caption(ui, "Refs ▼"))).optional(5),
+            tr!("Refs", "Ссыл."),
+            Col::fixed(
+                measure
+                    .mono(4)
+                    .max(measure.caption(ui, tr!("Refs ▼", "Ссыл. ▼"))),
+            )
+            .optional(5),
         )
         .numeric()
         .sortable(),
         ListColumn::new(
-            "String",
+            tr!("String", "Строка"),
             Col::flex(measure.mono(text_chars.min(200)), measure.mono(12)),
         )
         .sortable(),
@@ -1721,14 +1838,21 @@ fn string_cell(
                 cell(
                     ui,
                     text::code(text::addr_col(address, digits)).color(DARK.observed),
-                    Some(&format!("{} · observed", text::addr(address))),
+                    Some(&tr_format!(
+                        "{} · observed",
+                        "{} · из файла",
+                        text::addr(address)
+                    )),
                 );
             }
             None => {
                 cell(
                     ui,
-                    text::caption("unmapped").color(DARK.text_weak),
-                    Some("No address: the bytes are outside every mapped segment"),
+                    text::caption(tr!("unmapped", "нет адреса")).color(DARK.text_weak),
+                    Some(tr!(
+                        "No address: the bytes are outside every mapped segment",
+                        "Нет адреса. Байты вне отображённых в память сегментов"
+                    )),
                 );
             }
         },
@@ -1758,8 +1882,9 @@ fn string_cell(
             }
             let mut hover = text::display_label(&shown);
             if let Some(confidence) = &string.confidence {
-                hover.push_str(&format!(
-                    "\nThat these bytes are a string: {confidence} confidence (inferred)"
+                hover.push_str(&tr_format!(
+                    "\nThat these bytes are a string: {confidence} confidence (inferred)",
+                    "\nВероятность того, что эти байты образуют строку, — {confidence} (оценка)"
                 ));
             }
             cell(ui, text::code(shown).color(DARK.literal), Some(&hover));
@@ -1793,24 +1918,28 @@ fn refs_cell(ui: &mut Ui, string: &StringRow, users: &Lookup<Users>) {
         None => (
             text::ELLIPSIS.to_owned(),
             DARK.text_weak,
-            "Counting…".to_owned(),
+            tr!("Counting…", "Подсчёт…").to_owned(),
         ),
         Some(Err(error)) => ("?".to_owned(), DARK.bad, text::error_text(error).message),
         Some(Ok(users)) => {
             let mut hover = match users.single() {
-                Some((site, _)) => format!(
+                Some((site, _)) => tr_format!(
                     "Used once, at {}. Double-click to go there; X lists it.",
+                    "Одно обращение по адресу {}. Дважды щёлкните для перехода или нажмите X для просмотра.",
                     text::addr(site)
                 ),
-                None if users.total == 0 => "No reference found.".to_owned(),
-                None => format!(
+                None if users.total == 0 => {
+                    tr!("No reference found.", "Ссылок не найдено.").to_owned()
+                }
+                None => tr_format!(
                     "Used by {}. Double-click or X lists them.",
+                    "Найдено · {}. Дважды щёлкните или нажмите X для просмотра.",
                     text::counted(users.total, "reference", "references")
                 ),
             };
             if users.partial {
                 hover.push_str(
-                    "\nThe reference index is partial: a missing reference is not evidence of none.",
+                    tr!("\nThe reference index is partial: a missing reference is not evidence of none.", "\nИндекс ссылок неполный, возможны пропуски."),
                 );
             }
             let color = if users.total == 0 {

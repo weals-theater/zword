@@ -362,8 +362,19 @@ impl AnnotationEditor {
                 self.status_ui(ui, &mut action);
                 if self.confirm_discard {
                     ui.add_space(tokens::S2);
-                    ui.label(text::caption("Discard the unsaved change?").color(DARK.text));
-                    match buttons(ui, "Keep Editing", "Discard", true) {
+                    ui.label(
+                        text::caption(tr!(
+                            "Discard the unsaved change?",
+                            "Отменить несохранённые изменения?"
+                        ))
+                        .color(DARK.text),
+                    );
+                    match buttons(
+                        ui,
+                        tr!("Keep Editing", "Продолжить правку"),
+                        tr!("Discard", "Отменить изменения"),
+                        true,
+                    ) {
                         Some(widgets::DialogButton::Primary) => close = true,
                         Some(widgets::DialogButton::Cancel) => self.keep_editing(),
                         None => {}
@@ -372,10 +383,14 @@ impl AnnotationEditor {
                 }
                 if let Some(latest) = &self.conflict {
                     if self.fields.name() && latest.saved_name != self.start.saved_name {
-                        changed_elsewhere(ui, "Name", latest.saved_name.as_deref());
+                        changed_elsewhere(ui, tr!("Name", "Имя"), latest.saved_name.as_deref());
                     }
                     if self.fields.comment() && latest.comment != self.start.comment {
-                        changed_elsewhere(ui, "Comment", latest.comment.as_deref());
+                        changed_elsewhere(
+                            ui,
+                            tr!("Comment", "Комментарий"),
+                            latest.comment.as_deref(),
+                        );
                     }
                     // Enter in a field is never consent to overwrite.
                     if let Some(choice) = conflict_buttons(ui) {
@@ -386,7 +401,12 @@ impl AnnotationEditor {
                 let save = self.save();
                 let pressed = ui
                     .add_enabled_ui(!self.saving, |ui| {
-                        buttons(ui, "Cancel", "Save", save.is_some() && !self.saving)
+                        buttons(
+                            ui,
+                            tr!("Cancel", "Отмена"),
+                            tr!("Save", "Сохранить"),
+                            save.is_some() && !self.saving,
+                        )
                     })
                     .inner;
                 match pressed {
@@ -445,7 +465,7 @@ impl AnnotationEditor {
         ui.add_enabled_ui(editable, |ui| {
             if self.fields.name() {
                 if self.fields == EditorFields::Both {
-                    widgets::subheader(ui, "Name");
+                    widgets::subheader(ui, tr!("Name", "Имя"));
                 }
                 let id = ui.make_persistent_id("name");
                 self.focus_field(ui, id, first_is_name, editable, FieldText::Name);
@@ -458,8 +478,9 @@ impl AnnotationEditor {
                 self.focused(&field, first_is_name);
                 submit = field.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
                 if !self.start.generated.is_empty() && self.start.generated != self.rename {
-                    ui.label(text::caption(format!(
+                    ui.label(text::caption(tr_format!(
                         "Empty restores {}",
+                        "Оставьте пустым, чтобы восстановить {}",
                         text::display_label(&self.start.generated)
                     )));
                 }
@@ -467,7 +488,7 @@ impl AnnotationEditor {
             if self.fields.comment() {
                 if self.fields == EditorFields::Both {
                     ui.add_space(tokens::S2);
-                    widgets::subheader(ui, "Comment");
+                    widgets::subheader(ui, tr!("Comment", "Комментарий"));
                 }
                 let id = ui.make_persistent_id("comment");
                 self.focus_field(ui, id, !first_is_name, editable, FieldText::Comment);
@@ -480,8 +501,9 @@ impl AnnotationEditor {
                 );
                 self.focused(&field, !first_is_name);
                 let save = KeyboardShortcut::new(Modifiers::COMMAND, Key::Enter);
-                ui.label(text::caption(format!(
+                ui.label(text::caption(tr_format!(
                     "{} saves · Enter adds a line",
+                    "{} — сохранить · Enter — новая строка",
                     text::key_hint(save)
                 )));
             }
@@ -526,9 +548,9 @@ impl AnnotationEditor {
             ui.horizontal(|ui| {
                 ui.spinner();
                 ui.label(text::caption(if self.saving {
-                    "Saving… If the engine stops replying, use Restart Engine or Close anyway."
+                    tr!("Saving… If the engine stops replying, use Restart Engine or Close anyway.", "Сохранение… Если движок не отвечает, перезапустите его или закройте вкладку принудительно.")
                 } else {
-                    "Reading…"
+                    tr!("Reading…", "Чтение…")
                 }));
             });
         }
@@ -543,7 +565,9 @@ impl AnnotationEditor {
             }
             if !self.saving
                 && self.conflict.is_none()
-                && ui.add(widgets::small_action("Reload")).clicked()
+                && ui
+                    .add(widgets::small_action(tr!("Reload", "Загрузить заново")))
+                    .clicked()
             {
                 *action = Some(AnnotationAction::Reload);
             }
@@ -553,11 +577,15 @@ impl AnnotationEditor {
 
 pub(crate) fn changed_elsewhere(ui: &mut Ui, field: &str, value: Option<&str>) {
     let change = match value {
-        Some(value) => format!(
+        Some(value) => tr_format!(
             "{field} changed elsewhere to “{}”",
+            "В другом окне поле «{field}» изменено на «{}»",
             text::display_label(value)
         ),
-        None => format!("{field} removed elsewhere"),
+        None => tr_format!(
+            "{field} removed elsewhere",
+            "Поле «{field}» удалено в другом окне"
+        ),
     };
     ui.add(egui::Label::new(text::caption(&change).color(DARK.warn)).truncate())
         .on_hover_text(change);
@@ -566,7 +594,13 @@ pub(crate) fn changed_elsewhere(ui: &mut Ui, field: &str, value: Option<&str>) {
 pub(crate) fn conflict_buttons(ui: &mut Ui) -> Option<widgets::DialogButton> {
     let height = 2.0 * tokens::S2 + tokens::HAIRLINE + ui.spacing().interact_size.y;
     ui.allocate_ui(vec2(ui.available_width(), height), |ui| {
-        widgets::confirm_buttons(ui, "Reload", "Overwrite", true, false)
+        widgets::confirm_buttons(
+            ui,
+            tr!("Reload", "Загрузить заново"),
+            tr!("Overwrite", "Перезаписать"),
+            true,
+            false,
+        )
     })
     .inner
 }

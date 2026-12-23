@@ -96,16 +96,19 @@ pub fn status_row(d: &Decompilation, page_error: Option<&str>) -> Option<StatusR
         if pseudo == Status::Complete {
             pseudo = Status::Partial;
         }
-        reasons.push(format!("Pseudocode paging stopped. {error}"));
+        reasons.push(tr_format!(
+            "Pseudocode paging stopped. {error}",
+            "Загрузка страниц псевдокода остановлена. {error}"
+        ));
     }
     let mut layers: Vec<(&str, &Status)> = Vec::new();
     if pseudo != Status::Missing {
-        layers.push(("pseudocode", &pseudo));
+        layers.push((tr!("pseudocode", "псевдокод"), &pseudo));
     }
     for (name, status) in [
         ("IR", &d.ir_status),
-        ("graph", &d.graph_status),
-        ("analysis", &d.analysis_status),
+        (tr!("graph", "граф"), &d.graph_status),
+        (tr!("analysis", "анализ"), &d.analysis_status),
     ] {
         if !matches!(status, Status::Complete | Status::Missing) {
             layers.push((name, status));
@@ -114,7 +117,18 @@ pub fn status_row(d: &Decompilation, page_error: Option<&str>) -> Option<StatusR
     let worst = layers.iter().map(|(_, s)| *s).max_by_key(|s| severity(s))?;
     let body = layers
         .iter()
-        .map(|(name, status)| format!("{name} {}", status.label()))
+        .map(|(name, status)| {
+            if crate::i18n::russian() {
+                match status {
+                    Status::Complete => format!("{name} готов"),
+                    Status::Partial => format!("{name} неполный"),
+                    Status::NotFound => format!("{name} не найден"),
+                    _ => format!("{name} · {}", status.label()),
+                }
+            } else {
+                format!("{name} {}", status.label())
+            }
+        })
         .collect::<Vec<_>>()
         .join(" · ");
     let body = text::sentence_case(&body);
@@ -125,20 +139,26 @@ pub fn status_row(d: &Decompilation, page_error: Option<&str>) -> Option<StatusR
     };
     reasons.extend(d.partial_reasons.iter().cloned());
     if !d.index.warnings.is_empty() {
-        reasons.push(format!(
+        reasons.push(tr_format!(
             "The index has {} — see Details",
+            "В индексе есть предупреждения ({}) — см. «Подробности»",
             text::counted(d.index.warnings.len(), "warning", "warnings")
         ));
     }
     if let Some(relocations) = &d.unapplied_relocations {
         let count = relocations.count.unwrap_or(relocations.sites.len());
         reasons.push(if count > 0 {
-            format!(
+            tr_format!(
                 "{} not applied by the object layout — see Details",
+                "Компоновка объекта не учитывает {} — см. «Подробности»",
                 text::counted(count, "relocation site", "relocation sites")
             )
         } else {
-            "Relocations of this function were not applied — see Details".into()
+            tr!(
+                "Relocations of this function were not applied — see Details",
+                "Релокации этой функции не применены — см. «Подробности»"
+            )
+            .into()
         });
     }
     if let Some(unknowns) = &d.unknowns {
@@ -148,7 +168,7 @@ pub fn status_row(d: &Decompilation, page_error: Option<&str>) -> Option<StatusR
         reasons.push(note.clone());
     }
     if reasons.is_empty() && severity(worst) > 0 {
-        reasons.push("The engine gave no reason.".into());
+        reasons.push(tr!("The engine gave no reason.", "Движок не назвал причину.").into());
     }
     Some(StatusRow {
         text,
@@ -163,8 +183,9 @@ fn unknown_reasons(unknowns: &Unknowns, limit: usize) -> Vec<String> {
     if unknowns.total == 0 && unknowns.error.is_none() {
         return Vec::new();
     }
-    let mut lines = vec![format!(
+    let mut lines = vec![tr_format!(
         "{} not resolved:",
+        "Не удалось определить эффекты ({})",
         text::sentence_case(&text::counted(unknowns.total, "effect", "effects"))
     )];
     lines.extend(
@@ -174,7 +195,10 @@ fn unknown_reasons(unknowns: &Unknowns, limit: usize) -> Vec<String> {
             .map(|line| format!("  {line}")),
     );
     if let Some(error) = &unknowns.error {
-        lines.push(format!("  The reasons were not read ({error})"));
+        lines.push(tr_format!(
+            "  The reasons were not read ({error})",
+            "  Причины не прочитаны ({error})"
+        ));
     }
     lines
 }
@@ -187,8 +211,9 @@ fn unknown_details(ui: &mut Ui, unknowns: &Unknowns) {
     }
     ui.add_space(tokens::S2);
     ui.label(
-        text::caption(format!(
+        text::caption(tr_format!(
             "{} Not resolved · {}",
+            "{} Не определено · {}",
             text::WARN_GLYPH,
             text::counted(unknowns.total, "effect", "effects")
         ))
@@ -200,19 +225,27 @@ fn unknown_details(ui: &mut Ui, unknowns: &Unknowns) {
         ui.horizontal(|ui| {
             match row.address {
                 Some(address) => ui.label(text::code(text::addr(address)).color(DARK.observed)),
-                None => ui.label(text::caption("no address").color(DARK.text_muted)),
+                None => {
+                    ui.label(text::caption(tr!("no address", "нет адреса")).color(DARK.text_muted))
+                }
             };
             ui.add(egui::Label::new(text::caption(&row.reason).color(DARK.text)).wrap());
         });
     }
     let more = unknowns.more(unknowns.rows.len());
     if more > 0 && !unknowns.rows.is_empty() {
-        ui.label(text::caption(format!("and {more} more")).color(DARK.text_muted));
+        ui.label(
+            text::caption(tr_format!("and {more} more", "и ещё {more}")).color(DARK.text_muted),
+        );
     }
     if let Some(error) = &unknowns.error {
         ui.add(
             egui::Label::new(
-                text::caption(format!("The reasons were not read ({error})")).color(DARK.warn),
+                text::caption(tr_format!(
+                    "The reasons were not read ({error})",
+                    "Причины не прочитаны ({error})"
+                ))
+                .color(DARK.warn),
             )
             .wrap(),
         );
@@ -237,7 +270,7 @@ pub fn summary(ui: &mut Ui, view: &FunctionView) {
         }
         let mut hover = notice.reasons.clone();
         if let Some(row) = &row {
-            hover.push(format!("First pass: {}", row.text));
+            hover.push(tr_format!("First pass: {}", "Первый проход — {}", row.text));
         }
         ui.label(text::caption(&notice.text).color(notice.color))
             .on_hover_text(hover.join("\n"));
@@ -275,14 +308,22 @@ pub fn refine_notice(view: &FunctionView) -> Option<RefineNotice> {
         .map(|r| r.pending_label())
         .filter(|label| !label.is_empty());
     if let Some(lacks) = &lacks {
-        reasons.push(format!("Not in this answer yet: {lacks}."));
+        reasons.push(tr_format!(
+            "Not in this answer yet: {lacks}.",
+            "В этом результате пока отсутствует {lacks}."
+        ));
     }
     let (text, color, refining) = match &view.refine {
         RefineState::Final | RefineState::Refined { .. } => return None,
-        RefineState::FirstPass => ("First-pass answer".to_owned(), DARK.inferred, false),
+        RefineState::FirstPass => (
+            tr!("First-pass answer", "Первый проход").to_owned(),
+            DARK.inferred,
+            false,
+        ),
         RefineState::Retrying { attempt, of } => (
-            format!(
+            tr_format!(
                 "First-pass answer, refining{} (repeat {attempt} of {of})",
+                "Первый проход, уточнение{} (попытка {attempt} из {of})",
                 text::ELLIPSIS
             ),
             DARK.inferred,
@@ -290,10 +331,17 @@ pub fn refine_notice(view: &FunctionView) -> Option<RefineNotice> {
         ),
         RefineState::Ended { attempts, reason } => {
             reasons.push(reason.clone());
-            reasons.push("Decompile again (F5) to ask once more.".into());
+            reasons.push(
+                tr!(
+                    "Decompile again (F5) to ask once more.",
+                    "Повторите декомпиляцию клавишей F5."
+                )
+                .into(),
+            );
             (
-                format!(
+                tr_format!(
                     "{} First-pass answer, not refined after {}",
+                    "{} Первый проход без уточнения · {}",
                     text::WARN_GLYPH,
                     text::counted(*attempts as usize, "repeat", "repeats")
                 ),
@@ -319,8 +367,9 @@ fn refinement_details(ui: &mut Ui, view: &FunctionView, d: &Decompilation) {
     let Some(notice) = refine_notice(view) else {
         if let RefineState::Refined { attempts } = &view.refine {
             ui.label(
-                text::caption(format!(
+                text::caption(tr_format!(
                     "Refined answer: replaced the first pass after {}.",
+                    "Результат уточнён · {}",
                     text::counted(*attempts as usize, "repeat", "repeats")
                 ))
                 .color(DARK.text_muted),
@@ -328,7 +377,7 @@ fn refinement_details(ui: &mut Ui, view: &FunctionView, d: &Decompilation) {
         }
         return;
     };
-    widgets::subheader(ui, "Refinement");
+    widgets::subheader(ui, tr!("Refinement", "Уточнение"));
     ui.horizontal(|ui| {
         if notice.refining {
             ui.spinner();
@@ -336,17 +385,32 @@ fn refinement_details(ui: &mut Ui, view: &FunctionView, d: &Decompilation) {
         ui.label(text::caption(&notice.text).color(notice.color));
     });
     if let Some(r) = &d.refinement {
-        let mut facts = vec![format!("Engine state {}", r.state.label())];
+        let mut facts = vec![tr_format!(
+            "Engine state {}",
+            "Состояние движка · {}",
+            r.state.label()
+        )];
         if let Some(bound) = &r.bounded_by {
-            facts.push(format!("bounded by {}", bound.replace('_', " ")));
+            facts.push(tr_format!(
+                "bounded by {}",
+                "ограничение · {}",
+                bound.replace('_', " ")
+            ));
         }
         match r.index_stored {
-            Some(true) => facts.push("function index stored".into()),
-            Some(false) => facts.push("no function index yet".into()),
+            Some(true) => {
+                facts.push(tr!("function index stored", "индекс функций сохранён").into())
+            }
+            Some(false) => {
+                facts.push(tr!("no function index yet", "индекс функций пока не создан").into())
+            }
             None => {}
         }
         if let (Some(budget), Some(elapsed)) = (r.budget_ms, r.elapsed_ms) {
-            facts.push(format!("{elapsed} ms of a {budget} ms budget"));
+            facts.push(tr_format!(
+                "{elapsed} ms of a {budget} ms budget",
+                "{elapsed} мс из {budget} мс"
+            ));
         }
         ui.add(egui::Label::new(text::caption(facts.join(" · ")).color(DARK.text_muted)).wrap());
     }
@@ -365,13 +429,18 @@ fn relocation_details(ui: &mut Ui, d: &Decompilation) {
     ui.add_space(tokens::S2);
     let count = relocations.count.unwrap_or(relocations.sites.len());
     let title = if count > 0 {
-        format!(
+        tr_format!(
             "{} Unapplied relocations · {}",
+            "{} Неприменённые релокации · {}",
             text::WARN_GLYPH,
             text::counted(count, "site", "sites")
         )
     } else {
-        format!("{} Unapplied relocations", text::WARN_GLYPH)
+        tr_format!(
+            "{} Unapplied relocations",
+            "{} Неприменённые релокации",
+            text::WARN_GLYPH
+        )
     };
     ui.label(text::caption(title).color(DARK.warn));
     if !relocations.sites.is_empty() {
@@ -384,11 +453,14 @@ fn relocation_details(ui: &mut Ui, d: &Decompilation) {
                         Some(address) => {
                             ui.label(text::code(text::addr(address)).color(DARK.observed))
                         }
-                        None => ui.label(text::caption("address not given")),
+                        None => {
+                            ui.label(text::caption(tr!("address not given", "адрес не указан")))
+                        }
                     };
                     match site.loaded_by {
-                        Some(by) => ui.label(text::caption(format!(
+                        Some(by) => ui.label(text::caption(tr_format!(
                             "loaded by the instruction at {}",
+                            "загружено инструкцией по адресу {}",
                             text::addr(by)
                         ))),
                         None => ui.label(""),
@@ -399,8 +471,8 @@ fn relocation_details(ui: &mut Ui, d: &Decompilation) {
         ui.add(
             egui::Label::new(
                 text::caption(
-                    "What is read at these sites is the object's stored bytes or the \
-                     layout's marker, not a linked target or address.",
+                    tr!("What is read at these sites is the object's stored bytes or the \
+                     layout's marker, not a linked target or address.", "В этих точках доступны только сохранённые байты объекта или метка компоновщика. Цель перехода или адрес после связывания неизвестны."),
                 )
                 .color(DARK.text_muted),
             )
@@ -409,13 +481,17 @@ fn relocation_details(ui: &mut Ui, d: &Decompilation) {
     }
     match relocations.unlisted() {
         Some(rest) => {
-            ui.label(text::caption(format!(
+            ui.label(text::caption(tr_format!(
                 "+{} not listed by the engine",
+                "Не указано в ответе · {}",
                 text::counted(rest, "site", "sites")
             )));
         }
         None if relocations.more => {
-            ui.label(text::caption("More sites are not listed by the engine."));
+            ui.label(text::caption(tr!(
+                "More sites are not listed by the engine.",
+                "Движок указал не все адреса."
+            )));
         }
         None => {}
     }
@@ -446,7 +522,11 @@ pub fn errors(ui: &mut Ui, view: &FunctionView) {
         plain(ui, error, DARK.bad, "");
     }
     if let Some(error) = &view.pseudocode_page_error {
-        let prefix = format!("{} Pseudocode paging stopped. ", text::WARN_GLYPH);
+        let prefix = tr_format!(
+            "{} Pseudocode paging stopped. ",
+            "{} Загрузка страниц псевдокода остановлена. ",
+            text::WARN_GLYPH
+        );
         plain(ui, error, DARK.warn, &prefix);
     }
     if let Some(d) = &view.decompilation
@@ -472,20 +552,23 @@ pub fn coverage_details(ui: &mut Ui, view: &FunctionView) {
     if let Some(d) = &view.decompilation {
         refinement_details(ui, view, d);
     }
-    widgets::subheader(ui, "Coverage");
+    widgets::subheader(ui, tr!("Coverage", "Покрытие"));
     let Some(d) = &view.decompilation else {
-        ui.label(text::caption("No decompilation result."));
+        ui.label(text::caption(tr!(
+            "No decompilation result.",
+            "Нет результата декомпиляции."
+        )));
         return;
     };
     egui::Grid::new("coverage_statuses")
         .spacing([tokens::S6, tokens::S1])
         .show(ui, |ui| {
             for (label, status) in [
-                ("Answer", &d.status),
-                ("Pseudocode", &d.coverage_status),
-                ("Lifted instructions", &d.ir_status),
-                ("Control flow", &d.graph_status),
-                ("Analysis", &d.analysis_status),
+                (tr!("Answer", "Результат"), &d.status),
+                (tr!("Pseudocode", "Псевдокод"), &d.coverage_status),
+                (tr!("Lifted instructions", "Инструкции в IR"), &d.ir_status),
+                (tr!("Control flow", "Поток управления"), &d.graph_status),
+                (tr!("Analysis", "Анализ"), &d.analysis_status),
             ] {
                 if *status != Status::Missing {
                     ui.label(text::ui(label));
@@ -494,13 +577,17 @@ pub fn coverage_details(ui: &mut Ui, view: &FunctionView) {
                 }
             }
             if let Some(confidence) = &d.confidence {
-                ui.label(text::ui("Confidence"));
+                ui.label(text::ui(tr!("Confidence", "Достоверность")));
                 ui.label(text::caption(text::sentence_case(confidence)));
                 ui.end_row();
             }
             if let Some(time) = view.decompile_time {
-                ui.label(text::ui("Decompiled in"));
-                ui.label(text::caption(format!("{} ms", time.as_millis())));
+                ui.label(text::ui(tr!("Decompiled in", "Время декомпиляции")));
+                ui.label(text::caption(tr_format!(
+                    "{} ms",
+                    "{} мс",
+                    time.as_millis()
+                )));
                 ui.end_row();
             }
         });
@@ -517,11 +604,12 @@ pub fn coverage_details(ui: &mut Ui, view: &FunctionView) {
     if !d.index.warnings.is_empty() {
         line(
             ui,
-            format!(
+            tr_format!(
                 "{} The index is {} · {} listed under Index below",
+                "{} Индекс · {} · см. раздел «Индекс» ниже ({})",
                 text::WARN_GLYPH,
                 match &d.index.status {
-                    Status::Missing => "incomplete",
+                    Status::Missing => tr!("incomplete", "неполный"),
                     status => status.label(),
                 },
                 text::counted(d.index.warnings.len(), "warning", "warnings"),
@@ -536,8 +624,9 @@ pub fn coverage_details(ui: &mut Ui, view: &FunctionView) {
     if let Some(names) = d.decoded_names.as_ref().filter(|names| names.is_bounded()) {
         line(
             ui,
-            format!(
+            tr_format!(
                 "{} Decoded C++ names · bounded{}",
+                "{} Имена C++ расшифрованы частично{}",
                 text::WARN_GLYPH,
                 names
                     .note
@@ -551,8 +640,9 @@ pub fn coverage_details(ui: &mut Ui, view: &FunctionView) {
     if d.abi_assumed_calls > 0 || d.heuristic_arity_calls > 0 {
         line(
             ui,
-            format!(
+            tr_format!(
                 "{} use an assumed calling convention, {} an inferred argument count",
+                "Предполагаемое соглашение о вызовах · {}, вычисленное число аргументов · {}",
                 text::counted(d.abi_assumed_calls, "call", "calls"),
                 text::grouped(d.heuristic_arity_calls as u64),
             ),
@@ -560,26 +650,42 @@ pub fn coverage_details(ui: &mut Ui, view: &FunctionView) {
         );
     }
     if d.declared_elf_start {
-        line(ui, "Declared ELF function start".into(), DARK.observed);
+        line(
+            ui,
+            tr!("Declared ELF function start", "Начало функции задано в ELF").into(),
+            DARK.observed,
+        );
     }
     if let Some(source) = &d.name_inferred_from {
-        line(ui, format!("Name inferred from {source}"), DARK.inferred);
+        line(
+            ui,
+            tr_format!("Name inferred from {source}", "Имя определено по {source}"),
+            DARK.inferred,
+        );
     } else if !d.named_by.is_empty() {
         line(
             ui,
-            format!("Name from {}", d.named_by.join(", ")),
+            tr_format!("Name from {}", "Имя из {}", d.named_by.join(", ")),
             DARK.text_muted,
         );
     }
     for u in &d.unmodeled {
         line(
             ui,
-            format!("{} Unmodeled instruction {u}", text::WARN_GLYPH),
+            tr_format!(
+                "{} Unmodeled instruction {u}",
+                "{} Нет модели для инструкции {u}",
+                text::WARN_GLYPH
+            ),
             DARK.warn,
         );
     }
     if let Some(store) = &d.store_note {
-        line(ui, format!("Saved records · {store}"), DARK.text_muted);
+        line(
+            ui,
+            tr_format!("Saved records · {store}", "Сохранённые записи · {store}"),
+            DARK.text_muted,
+        );
     }
     for warning in &d.warnings {
         line(ui, warning.clone(), DARK.text_muted);
@@ -927,13 +1033,24 @@ pub fn lines_with(
         if view.pseudocode_loading {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label(text::caption(format!("Decompiling{}", text::ELLIPSIS)));
+                ui.label(text::caption(tr_format!(
+                    "Decompiling{}",
+                    "Декомпиляция{}",
+                    text::ELLIPSIS
+                )));
             });
         }
         return None;
     };
     if dec.lines.is_empty() {
-        widgets::empty_state(ui, "No pseudocode in the answer.", None);
+        widgets::empty_state(
+            ui,
+            tr!(
+                "No pseudocode in the answer.",
+                "В результате нет псевдокода."
+            ),
+            None,
+        );
         return None;
     }
 
@@ -1331,8 +1448,9 @@ pub fn function_copy(
         .or_else(|| d.annotated_name.clone())
         .or_else(|| d.name.clone())
         .unwrap_or_else(|| format!("sub_{entry:x}"));
-    let notice = format!(
+    let notice = tr_format!(
         "Copied {name}: {}",
+        "Скопировано из {name} — {}",
         text::counted(d.lines.len(), "line", "lines")
     );
     Some((text, notice))
@@ -1345,7 +1463,10 @@ fn copy_function(egui_ctx: &egui::Context, address: u64, d: &Decompilation, ctx:
             egui_ctx.copy_text(text);
             widgets::flash(egui_ctx, notice);
         }
-        None => widgets::flash(egui_ctx, "No code to copy yet"),
+        None => widgets::flash(
+            egui_ctx,
+            tr!("No code to copy yet", "Кода для копирования пока нет"),
+        ),
     }
 }
 

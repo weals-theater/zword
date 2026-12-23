@@ -63,7 +63,10 @@ impl Matcher {
             .map_err(|error| {
                 let reason = error.to_string();
                 let reason = reason.lines().last().unwrap_or_default().trim().to_owned();
-                format!("Invalid regex: {reason}")
+                tr_format!(
+                    "Invalid regex: {reason}",
+                    "Ошибка в регулярном выражении — {reason}"
+                )
             })
     }
 
@@ -186,10 +189,14 @@ impl Summary {
             text::grouped(self.total as u64)
         };
         match (self.total, self.current) {
-            (0, _) => "No matches".to_owned(),
-            (_, Some(index)) => format!("{} of {total}", text::grouped(index as u64 + 1)),
-            (1, None) if !self.capped => "1 match".to_owned(),
-            (_, None) => format!("{total} matches"),
+            (0, _) => tr!("No matches", "Нет совпадений").to_owned(),
+            (_, Some(index)) => tr_format!(
+                "{} of {total}",
+                "{} из {total}",
+                text::grouped(index as u64 + 1)
+            ),
+            (1, None) if !self.capped => tr!("1 match", "1 совпадение").to_owned(),
+            (_, None) => tr_format!("{total} matches", "Совпадений — {total}"),
         }
     }
 }
@@ -552,8 +559,9 @@ pub fn bar(
             // toggles and the count from the left in what is left.
             let right = ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.add_space(tokens::S1);
-                let close = format!(
+                let close = tr_format!(
                     "Close ({})",
+                    "Закрыть ({})",
                     text::key_name(Key::Escape, crate::shortcuts::is_mac())
                 );
                 if widgets::icon_button(ui, "×", &close).clicked() {
@@ -561,11 +569,19 @@ pub fn bar(
                 }
                 let has = summary.is_some_and(|s| s.total > 0);
                 ui.add_enabled_ui(has, |ui| {
-                    let next = format!("Next Match ({})", text::key_hint(NEXT_KEY));
+                    let next = tr_format!(
+                        "Next Match ({})",
+                        "Следующее совпадение ({})",
+                        text::key_hint(NEXT_KEY)
+                    );
                     if widgets::icon_button(ui, "↓", &next).clicked() {
                         events.step = Some(Step::Next);
                     }
-                    let previous = format!("Previous Match ({})", text::key_hint(PREVIOUS_KEY));
+                    let previous = tr_format!(
+                        "Previous Match ({})",
+                        "Предыдущее совпадение ({})",
+                        text::key_hint(PREVIOUS_KEY)
+                    );
                     if widgets::icon_button(ui, "↑", &previous).clicked() {
                         events.step = Some(Step::Previous);
                     }
@@ -573,8 +589,18 @@ pub fn bar(
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     let edit = field_edit(ui, field, &mut bar.query, hint);
                     events.changed |= edit.changed();
-                    events.changed |= toggle(ui, &mut bar.options.case, "Aa", "Match Case");
-                    events.changed |= toggle(ui, &mut bar.options.regex, ".*", "Regex");
+                    events.changed |= toggle(
+                        ui,
+                        &mut bar.options.case,
+                        "Aa",
+                        tr!("Match Case", "Учитывать регистр"),
+                    );
+                    events.changed |= toggle(
+                        ui,
+                        &mut bar.options.regex,
+                        ".*",
+                        tr!("Regex", "Регулярное выражение"),
+                    );
                     ui.add_space(tokens::S2);
                     count_label(ui, &bar.query, summary, error);
                     edit

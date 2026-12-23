@@ -420,8 +420,9 @@ pub(super) fn flow_request(
                     site: Some(function),
                     function: Some(function),
                     value: name.to_owned(),
-                    note: Some(format!(
-                        "{name} is parameter {arg} of this function: each caller sets it up"
+                    note: Some(tr_format!(
+                        "{name} is parameter {arg} of this function: each caller sets it up",
+                        "{name} — параметр {arg} этой функции. Его передаёт вызывающая функция"
                     )),
                     ..Default::default()
                 }],
@@ -429,17 +430,26 @@ pub(super) fn flow_request(
         };
     }
     if action == ItemAction::CallerArgs {
-        return Err(format!("{name} is not a parameter of this function."));
+        return Err(tr_format!(
+            "{name} is not a parameter of this function.",
+            "{name} не входит в параметры этой функции."
+        ));
     }
     let Some(line) = line else {
-        return Err(format!("Select the line that uses {name} first."));
+        return Err(tr_format!(
+            "Select the line that uses {name} first.",
+            "Сначала выберите строку, в которой используется {name}."
+        ));
     };
     let shown = line.shown();
     let role = role(shown, name);
     match (action, role) {
         (ItemAction::ValueOrigin, Role::Argument { call, calls, arg }) => {
             let at = call_site(line, call, calls).ok_or_else(|| {
-                format!("Zword cannot tell which call on this line passes {name}.")
+                tr_format!(
+                    "Zword cannot tell which call on this line passes {name}.",
+                    "Не удалось определить, какой вызов в этой строке передаёт {name}."
+                )
             })?;
             Ok(request(
                 FlowQuestion::Origin {
@@ -455,9 +465,12 @@ pub(super) fn flow_request(
             } else {
                 "store"
             };
-            let at = *cited(line)
-                .first()
-                .ok_or_else(|| format!("This line cites no instruction to trace {name} at."))?;
+            let at = *cited(line).first().ok_or_else(|| {
+                tr_format!(
+                    "This line cites no instruction to trace {name} at.",
+                    "В строке нет инструкции для отслеживания {name}."
+                )
+            })?;
             Ok(request(
                 FlowQuestion::Origin {
                     at,
@@ -466,15 +479,21 @@ pub(super) fn flow_request(
                 Vec::new(),
             ))
         }
-        (ItemAction::ValueOrigin, Role::CallResult { .. }) => Err(format!(
-            "{name} is the result of the call on this line. Where Does It Go follows it."
+        (ItemAction::ValueOrigin, Role::CallResult { .. }) => Err(tr_format!(
+            "{name} is the result of the call on this line. Where Does It Go follows it.",
+            "{name} хранит результат вызова в этой строке. Можно проследить его использование."
         )),
-        (ItemAction::ValueOrigin, _) => Err(format!(
-            "Zword traces {name} where it is passed to a call, stored or returned. Right-click it on such a line."
+        (ItemAction::ValueOrigin, _) => Err(tr_format!(
+            "Zword traces {name} where it is passed to a call, stored or returned. Right-click it on such a line.",
+            "Нажмите правой кнопкой на {name} там, где значение передаётся, сохраняется или возвращается."
         )),
         (ItemAction::ValueUses, Role::CallResult { call, calls }) => {
-            let at = call_site(line, call, calls)
-                .ok_or_else(|| format!("Zword cannot tell which call on this line sets {name}."))?;
+            let at = call_site(line, call, calls).ok_or_else(|| {
+                tr_format!(
+                    "Zword cannot tell which call on this line sets {name}.",
+                    "Не удалось определить, какой вызов в этой строке задаёт {name}."
+                )
+            })?;
             Ok(request(
                 FlowQuestion::Uses {
                     at,
@@ -483,8 +502,9 @@ pub(super) fn flow_request(
                 Vec::new(),
             ))
         }
-        (_, _) => Err(format!(
-            "Zword follows a parameter or a call's result. Right-click {name} where a call sets it."
+        (_, _) => Err(tr_format!(
+            "Zword follows a parameter or a call's result. Right-click {name} where a call sets it.",
+            "Zword отслеживает параметры и результаты вызова. Нажмите правой кнопкой на {name} в месте присваивания результата."
         )),
     }
 }
@@ -532,7 +552,13 @@ impl Tab {
         };
         let (Some(binary), Some(view)) = (self.state.binary.as_ref(), self.state.view.as_ref())
         else {
-            widgets::flash(ctx, "Open a function to trace its values");
+            widgets::flash(
+                ctx,
+                tr!(
+                    "Open a function to trace its values",
+                    "Для отслеживания значений откройте функцию"
+                ),
+            );
             return;
         };
         let Some(binary_id) = binary.binary_id.clone() else {
@@ -573,8 +599,9 @@ impl Tab {
         if let Some(row) = self.state.function(address) {
             widgets::flash(
                 ctx,
-                format!(
+                tr_format!(
                     "{} already starts at {}",
+                    "{} уже начинается с адреса {}",
                     row.display_name(),
                     text::addr(address)
                 ),
@@ -582,7 +609,13 @@ impl Tab {
             return;
         }
         if self.nav.flow.defining.is_some() {
-            widgets::flash(ctx, "A function is being created; wait for it to finish");
+            widgets::flash(
+                ctx,
+                tr!(
+                    "A function is being created; wait for it to finish",
+                    "Дождитесь завершения создания функции"
+                ),
+            );
             return;
         }
         self.nav.flow.defining = Some(address);
@@ -599,7 +632,11 @@ impl Tab {
             });
         widgets::flash(
             ctx,
-            format!("Creating a function at {}…", text::addr(address)),
+            tr_format!(
+                "Creating a function at {}…",
+                "Создание функции по адресу {}…",
+                text::addr(address)
+            ),
         );
     }
 
@@ -631,8 +668,9 @@ impl Tab {
             } else {
                 // The tab moved to another file (or opened this one again):
                 // the list read back belongs to the one asked about.
-                self.state.activity.log(format!(
+                self.state.activity.log(tr_format!(
                     "A function start at {} was stated for a file no longer open here",
+                    "Задано начало функции по адресу {} в уже закрытом файле",
                     text::addr(address)
                 ));
             }
@@ -662,8 +700,9 @@ impl Tab {
             Ok(defined) => defined,
             Err(error) => {
                 let error = text::error_text(&error);
-                self.state.activity.error(format!(
+                self.state.activity.error(tr_format!(
                     "Could not create a function at {}: {}",
+                    "Не удалось создать функцию по адресу {} ({})",
                     text::addr(address),
                     error.detail.as_deref().unwrap_or(&error.message)
                 ));
@@ -672,11 +711,16 @@ impl Tab {
             }
         };
         if !defined.defined {
-            let why = defined
-                .refused
-                .unwrap_or_else(|| "The engine refused the start.".into());
-            self.state.activity.log(format!(
+            let why = defined.refused.unwrap_or_else(|| {
+                tr!(
+                    "The engine refused the start.",
+                    "Движок отклонил начальный адрес."
+                )
+                .into()
+            });
+            self.state.activity.log(tr_format!(
                 "No function created at {}: {why}",
+                "Функция по адресу {} не создана ({why})",
                 text::addr(address)
             ));
             widgets::flash(ctx, text::sentence_case(&why));
@@ -693,20 +737,26 @@ impl Tab {
                 }
             }
             None => {
-                self.state.activity.error(format!(
+                self.state.activity.error(tr_format!(
                     "Created a function at {} but could not read the list again: {}",
+                    "Функция создана по адресу {}, но не удалось обновить список ({})",
                     text::addr(address),
                     defined.relist_error.unwrap_or_default()
                 ));
             }
         }
-        self.state.activity.log(format!(
+        self.state.activity.log(tr_format!(
             "Created a function at {}{inside}",
+            "Создана функция по адресу {}{inside}",
             text::addr(address)
         ));
         widgets::flash(
             ctx,
-            format!("Created a function at {}{inside}", text::addr(address)),
+            tr_format!(
+                "Created a function at {}{inside}",
+                "Создана функция по адресу {}{inside}",
+                text::addr(address)
+            ),
         );
         self.jump_to(address, Some(address));
     }
@@ -723,8 +773,11 @@ impl Tab {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
-                        text::caption("No function holds this executable address.")
-                            .color(DARK.text_muted),
+                        text::caption(tr!(
+                            "No function holds this executable address.",
+                            "Нет функций, которые содержат этот адрес кода."
+                        ))
+                        .color(DARK.text_muted),
                     );
                     let busy = self.nav.flow.defining.is_some();
                     let create = ui
@@ -732,9 +785,10 @@ impl Tab {
                             !busy,
                             widgets::small_action(ItemAction::DefineFunction.label()),
                         )
-                        .on_hover_text(
+                        .on_hover_text(tr!(
                             "State a function start here (saved with the binary's annotations)",
-                        );
+                            "Указать начало функции здесь и сохранить в аннотациях файла"
+                        ));
                     if create.clicked() {
                         self.define_function_at(ui.ctx(), address);
                     }

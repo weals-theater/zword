@@ -41,8 +41,8 @@ pub enum Which {
 impl Which {
     pub fn label(self) -> &'static str {
         match self {
-            Which::Old => "Old",
-            Which::New => "New",
+            Which::Old => tr!("Old", "Старая"),
+            Which::New => tr!("New", "Новая"),
         }
     }
 
@@ -89,11 +89,11 @@ impl DiffList {
 
     pub fn label(self) -> &'static str {
         match self {
-            DiffList::Changed => "Changed",
-            DiffList::Identical => "Identical",
-            DiffList::Added => "Added",
-            DiffList::Removed => "Removed",
-            DiffList::Unmatched => "Ambiguous",
+            DiffList::Changed => tr!("Changed", "Изменены"),
+            DiffList::Identical => tr!("Identical", "Совпадают"),
+            DiffList::Added => tr!("Added", "Добавлены"),
+            DiffList::Removed => tr!("Removed", "Удалены"),
+            DiffList::Unmatched => tr!("Ambiguous", "Неоднозначные"),
         }
     }
 
@@ -145,11 +145,26 @@ impl DiffList {
     /// What the list's empty state says.
     pub fn empty(self) -> &'static str {
         match self {
-            DiffList::Changed => "No matched function changed.",
-            DiffList::Identical => "No matched function is identical.",
-            DiffList::Added => "No function is only in the new build.",
-            DiffList::Removed => "No function is only in the old build.",
-            DiffList::Unmatched => "No function has several equally good candidates.",
+            DiffList::Changed => tr!(
+                "No matched function changed.",
+                "Все сопоставленные функции остались без изменений."
+            ),
+            DiffList::Identical => tr!(
+                "No matched function is identical.",
+                "Среди сопоставленных функций нет идентичных."
+            ),
+            DiffList::Added => tr!(
+                "No function is only in the new build.",
+                "В новой сборке нет добавленных функций."
+            ),
+            DiffList::Removed => tr!(
+                "No function is only in the old build.",
+                "В старой сборке нет удалённых функций."
+            ),
+            DiffList::Unmatched => tr!(
+                "No function has several equally good candidates.",
+                "Нет функций с несколькими равноценными совпадениями."
+            ),
         }
     }
 }
@@ -293,14 +308,19 @@ impl PairRow {
 
     /// What the match rests on, for a tooltip: every value is inferred.
     pub fn tip(&self) -> String {
-        let mut tip = format!(
+        let mut tip = tr_format!(
             "Inferred match: {} basis, confidence {}, similarity {}",
+            "Основание сопоставления — {}, уверенность {}, сходство {}",
             self.basis_label().to_lowercase(),
             per_mille(self.confidence),
             self.similarity_text()
         );
         if !self.changes.is_empty() {
-            tip.push_str(&format!("\nDiffers in {}", self.changes_text()));
+            tip.push_str(&tr_format!(
+                "\nDiffers in {}",
+                "\nРазличия в {}",
+                self.changes_text()
+            ));
         }
         if !self.evidence.is_empty() {
             let evidence: Vec<String> = self
@@ -308,7 +328,11 @@ impl PairRow {
                 .iter()
                 .map(|item| item.replace('_', " "))
                 .collect();
-            tip.push_str(&format!("\nSupported by {}", evidence.join(", ")));
+            tip.push_str(&tr_format!(
+                "\nSupported by {}",
+                "\nОснования — {}",
+                evidence.join(", ")
+            ));
         }
         tip
     }
@@ -323,10 +347,10 @@ pub fn per_mille(value: u16) -> String {
 /// A basis in words.
 pub fn basis_label(basis: &str) -> String {
     match basis {
-        "name" => "Name".into(),
-        "import_thunk" => "Import thunk".into(),
-        "exact_code" => "Same code".into(),
-        "structure" => "Structure".into(),
+        "name" => tr!("Name", "Имя").into(),
+        "import_thunk" => tr!("Import thunk", "Переход к импорту").into(),
+        "exact_code" => tr!("Same code", "Одинаковый код").into(),
+        "structure" => tr!("Structure", "Структура").into(),
         "" => "Unknown".into(),
         other => crate::theme::text::sentence_case(&other.replace('_', " ")),
     }
@@ -460,13 +484,16 @@ impl DiffMeta {
 
     /// The provenance tooltip: what is observed, what is inferred.
     pub fn provenance(&self) -> String {
-        let mut tip = String::from("Matches, similarity and pseudocode are inferred.");
+        let mut tip = String::from(tr!(
+            "Matches, similarity and pseudocode are inferred.",
+            "Сопоставление, сходство и псевдокод получены в результате анализа."
+        ));
         if !self.inferred.is_empty() {
-            tip.push_str("\nInferred: ");
+            tip.push_str(tr!("\nInferred: ", "\nПредположения · "));
             tip.push_str(&self.inferred.join("; "));
         }
         if let Some(observed) = &self.observed {
-            tip.push_str("\nObserved: ");
+            tip.push_str(tr!("\nObserved: ", "\nИз файла · "));
             tip.push_str(observed);
         }
         tip
@@ -521,19 +548,32 @@ impl ListReply {
             Status::Unsupported => {
                 return Ok(Self::Unsupported(reply_message(
                     reply,
-                    "These builds cannot be compared.",
+                    tr!(
+                        "These builds cannot be compared.",
+                        "Эти сборки нельзя сравнить."
+                    ),
                 )));
             }
-            Status::Preparing => return Err("The diff is still preparing.".into()),
+            Status::Preparing => {
+                return Err(tr!("The diff is still preparing.", "Сравнение ещё готовится.").into());
+            }
             ref status => {
                 return Err(reply_message(
                     reply,
-                    &format!("The diff answered {}.", status.label()),
+                    &tr_format!(
+                        "The diff answered {}.",
+                        "Результат сравнения — {}.",
+                        status.label()
+                    ),
                 ));
             }
         }
         let Some(raw) = reply["rows"].as_array() else {
-            return Err("The diff reply has no rows.".into());
+            return Err(tr!(
+                "The diff reply has no rows.",
+                "В ответе сравнения нет строк."
+            )
+            .into());
         };
         let mut skipped = 0;
         let rows = raw
@@ -607,14 +647,14 @@ impl DiffPreparing {
     /// "Preparing the new build's function features · 40%".
     pub fn describe(&self) -> String {
         let what = match self.stage.as_deref() {
-            Some("diff_features") => "function features",
-            Some("function_index") => "function index",
+            Some("diff_features") => tr!("function features", "признаки функций"),
+            Some("function_index") => tr!("function index", "индекс функций"),
             Some(other) if !other.is_empty() => return self.with_progress(other.replace('_', " ")),
             _ => "comparison",
         };
         let whose = match self.side {
-            Some(Which::Old) => "the old build's ",
-            Some(Which::New) => "the new build's ",
+            Some(Which::Old) => tr!("the old build's ", "старая сборка · "),
+            Some(Which::New) => tr!("the new build's ", "новая сборка · "),
             None => "the ",
         };
         self.with_progress(format!("{whose}{what}"))
@@ -622,11 +662,16 @@ impl DiffPreparing {
 
     fn with_progress(&self, what: String) -> String {
         match self.progress {
-            Some(fraction) => format!(
+            Some(fraction) => tr_format!(
                 "Preparing {what} · {}",
+                "Подготовка · {what} · {}",
                 crate::theme::text::percent(fraction)
             ),
-            None => format!("Preparing {what}{}", crate::theme::text::ELLIPSIS),
+            None => tr_format!(
+                "Preparing {what}{}",
+                "Подготовка · {what}{}",
+                crate::theme::text::ELLIPSIS
+            ),
         }
     }
 }
@@ -865,7 +910,10 @@ impl PairReply {
             Status::Unsupported => {
                 return Ok(Self::Unsupported(reply_message(
                     reply,
-                    "These builds cannot be compared.",
+                    tr!(
+                        "These builds cannot be compared.",
+                        "Эти сборки нельзя сравнить."
+                    ),
                 )));
             }
             Status::NotFound | Status::Other(_) if reply["message"].is_string() => {
@@ -874,15 +922,24 @@ impl PairReply {
                     message: reply_message(reply, ""),
                 });
             }
-            Status::Preparing => return Err("The diff is still preparing.".into()),
+            Status::Preparing => {
+                return Err(tr!("The diff is still preparing.", "Сравнение ещё готовится.").into());
+            }
             ref status => {
                 return Err(reply_message(
                     reply,
-                    &format!("The diff answered {}.", status.label()),
+                    &tr_format!(
+                        "The diff answered {}.",
+                        "Результат сравнения — {}.",
+                        status.label()
+                    ),
                 ));
             }
         }
-        let pair = PairRow::parse(&reply["pair"]).ok_or("The pair reply names no matched pair.")?;
+        let pair = PairRow::parse(&reply["pair"]).ok_or(tr!(
+            "The pair reply names no matched pair.",
+            "Сервер не указал сопоставленную пару."
+        ))?;
         Ok(Self::Pair(Box::new(PairDetail {
             meta: DiffMeta::parse(reply),
             pair,

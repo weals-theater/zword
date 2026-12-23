@@ -61,16 +61,18 @@ impl Job {
     fn title(&self) -> &'static str {
         match self {
             Job::Write(job) => match job.write {
-                Write::Interop => "Import from IDA/Ghidra",
-                Write::Annotations => "Import Annotations",
-                Write::DebugInfo => "Load Debug Info",
-                Write::Signatures => "Apply Library Signatures",
+                Write::Interop => tr!("Import from IDA/Ghidra", "Импорт из IDA/Ghidra"),
+                Write::Annotations => tr!("Import Annotations", "Импорт аннотаций"),
+                Write::DebugInfo => tr!("Load Debug Info", "Загрузка отладочных данных"),
+                Write::Signatures => {
+                    tr!("Apply Library Signatures", "Применить сигнатуры библиотек")
+                }
             },
             Job::Export {
                 export: Export::Annotations,
                 ..
-            } => "Export Annotations",
-            Job::Export { .. } => "Export for IDA/Ghidra",
+            } => tr!("Export Annotations", "Экспорт аннотаций"),
+            Job::Export { .. } => tr!("Export for IDA/Ghidra", "Экспорт для IDA/Ghidra"),
         }
     }
 
@@ -79,11 +81,17 @@ impl Job {
         let subject = self.subject().unwrap_or_default();
         match self {
             Job::Write(job) => match job.write {
-                Write::Interop | Write::Annotations => format!("Importing {subject}…"),
-                Write::DebugInfo => format!("Loading {subject}…"),
-                Write::Signatures => "Applying library signatures…".to_owned(),
+                Write::Interop | Write::Annotations => {
+                    tr_format!("Importing {subject}…", "Импорт {subject}…")
+                }
+                Write::DebugInfo => tr_format!("Loading {subject}…", "Загрузка {subject}…"),
+                Write::Signatures => tr!(
+                    "Applying library signatures…",
+                    "Применение сигнатур библиотек…"
+                )
+                .to_owned(),
             },
-            Job::Export { .. } => format!("Exporting to {subject}…"),
+            Job::Export { .. } => tr_format!("Exporting to {subject}…", "Экспорт в {subject}…"),
         }
     }
 }
@@ -171,7 +179,13 @@ impl ZwordApp {
     /// start it.
     pub(super) fn run_interop(&mut self, ctx: &egui::Context, command: Command) {
         if busy(ctx) {
-            widgets::flash(ctx, "Wait for the import or export that is running");
+            widgets::flash(
+                ctx,
+                tr!(
+                    "Wait for the import or export that is running",
+                    "Дождитесь завершения импорта или экспорта"
+                ),
+            );
             return;
         }
         let Some(tab) = self.tabs.get(self.active) else {
@@ -205,19 +219,25 @@ impl ZwordApp {
         };
         let job = match command {
             Command::ImportInterop => pick_file(
-                "Import from IDA or Ghidra (.idc, .map, XML, symbols, CSV)",
+                tr!(
+                    "Import from IDA or Ghidra (.idc, .map, XML, symbols, CSV)",
+                    "Импорт из IDA или Ghidra (.idc, .map, XML, символы, CSV)"
+                ),
                 None,
                 folder.as_deref(),
             )
             .map(|file| write(Write::Interop, Some(file))),
             Command::ImportAnnotations => pick_file(
-                "Import Zword annotations",
+                tr!("Import Zword annotations", "Импорт аннотаций Zword"),
                 Some((Export::Annotations.kind(), Export::Annotations.extension())),
                 folder.as_deref(),
             )
             .map(|file| write(Write::Annotations, Some(file))),
             Command::LoadDebugInfo => pick_file(
-                "Load debug info (a PDB, or DWARF in a .debug file)",
+                tr!(
+                    "Load debug info (a PDB, or DWARF in a .debug file)",
+                    "Открыть отладочные данные (PDB или DWARF в файле .debug)"
+                ),
                 None,
                 folder.as_deref(),
             )
@@ -326,8 +346,9 @@ impl ZwordApp {
                 Report::failed(job.write, &text::error_text(&message).message)
             }
             (Err(message), Job::Export { .. }) => {
-                let line = format!(
+                let line = tr_format!(
                     "Nothing was exported to {}. {}",
+                    "В {} ничего не экспортировано. {}",
                     subject.unwrap_or_default(),
                     text::error_text(&message).message
                 );
@@ -407,10 +428,10 @@ impl ZwordApp {
                         .update_function_annotation_by(change.address, change.name, change.by);
                 }
             }
-            Some(Err(message)) => tab
-                .state
-                .activity
-                .log(format!("The saved names were not read again ({message})")),
+            Some(Err(message)) => tab.state.activity.log(tr_format!(
+                "The saved names were not read again ({message})",
+                "Не удалось перечитать сохранённые имена ({message})"
+            )),
             _ => {}
         }
     }
@@ -447,7 +468,12 @@ impl ZwordApp {
                     egui::vec2(ui.available_width(), height),
                     |ui| match &notice.retry {
                         Some(job) => {
-                            match widgets::dialog_buttons(ui, "Cancel", job.write.anyway(), true) {
+                            match widgets::dialog_buttons(
+                                ui,
+                                tr!("Cancel", "Отмена"),
+                                job.write.anyway(),
+                                true,
+                            ) {
                                 Some(widgets::DialogButton::Primary) => retry = true,
                                 Some(widgets::DialogButton::Cancel) => close = true,
                                 None => {}
@@ -515,7 +541,7 @@ fn save_file(export: Export, stem: &str, folder: Option<&Path>) -> Option<PathBu
         return pick;
     }
     let mut dialog = crate::file_dialog::new()
-        .set_title(format!("Export {}", export.kind()))
+        .set_title(tr_format!("Export {}", "Экспорт · {}", export.kind()))
         .set_file_name(export.file_name(stem))
         .add_filter(export.kind(), &[export.extension()]);
     if let Some(folder) = folder {

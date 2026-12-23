@@ -14,7 +14,7 @@ use std::{
 
 use anyhow::{Context, Result, bail, ensure};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use clap::Parser;
+use clap::{CommandFactory, Parser};
 use rmcp::{
     ServerHandler, ServiceExt,
     handler::server::{
@@ -833,8 +833,12 @@ mod interop_tools;
 #[path = "zword_mcp/libsig.rs"]
 mod libsig_tools;
 
+#[path = "../cli_help.rs"]
+mod cli_help;
 #[path = "zword_mcp/debugger.rs"]
 mod debug_tools;
+#[path = "../cli_help/server.rs"]
+mod help_catalog;
 #[path = "zword_mcp/host.rs"]
 mod host;
 #[path = "zword_mcp/isolation.rs"]
@@ -16797,7 +16801,8 @@ fn store_trust_check(store: &Path) -> Result<Vec<String>> {
 
 fn main() -> Result<()> {
     panic_hook::install();
-    let cli = Cli::parse();
+    let cli = Cli::try_parse()
+        .unwrap_or_else(|error| cli_help::exit(error, Cli::command, std::env::args_os()));
     // The operator override of the Windows access-control check: fixed
     // here from the command line and the environment, before anything
     // opens the store. No request reaches it.

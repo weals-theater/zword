@@ -44,10 +44,10 @@ impl TabState {
     pub fn note(self) -> &'static str {
         match self {
             TabState::Live => "",
-            TabState::Dormant => "not loaded",
-            TabState::Loading => "loading",
-            TabState::Failed => "failed",
-            TabState::Analyzing(_) => "analyzing",
+            TabState::Dormant => tr!("not loaded", "не загружено"),
+            TabState::Loading => tr!("loading", "загрузка"),
+            TabState::Failed => tr!("failed", "ошибка"),
+            TabState::Analyzing(_) => tr!("analyzing", "анализ"),
         }
     }
 
@@ -66,12 +66,20 @@ impl TabState {
     /// The state in a few words (tooltips, accessibility).
     pub fn describe(self) -> String {
         match self {
-            TabState::Live => "Loaded".into(),
-            TabState::Dormant => "Not loaded: opens when shown".into(),
-            TabState::Loading => "Loading".into(),
-            TabState::Failed => "Could not be opened".into(),
-            TabState::Analyzing(Some(done)) => format!("Analyzing, {} done", text::percent(done)),
-            TabState::Analyzing(None) => "Analyzing".into(),
+            TabState::Live => tr!("Loaded", "Загружено").into(),
+            TabState::Dormant => tr!(
+                "Not loaded: opens when shown",
+                "Загрузится при открытии вкладки"
+            )
+            .into(),
+            TabState::Loading => tr!("Loading", "Загрузка").into(),
+            TabState::Failed => tr!("Could not be opened", "Не удалось открыть").into(),
+            TabState::Analyzing(Some(done)) => tr_format!(
+                "Analyzing, {} done",
+                "Идёт анализ, готово {}",
+                text::percent(done)
+            ),
+            TabState::Analyzing(None) => tr!("Analyzing", "Идёт анализ").into(),
         }
     }
 }
@@ -715,7 +723,11 @@ fn chevron(ui: &mut Ui, id: Id, rect: Rect, glyph: &str, hidden: usize, left: bo
     let name = format!(
         "{} {}",
         text::counted(hidden, "tab", "tabs"),
-        if left { "to the left" } else { "to the right" }
+        if left {
+            tr!("to the left", "слева")
+        } else {
+            tr!("to the right", "справа")
+        }
     );
     response.widget_info(|| WidgetInfo::labeled(Role::Button, hidden > 0, &name));
     if hidden > 0 {
@@ -781,17 +793,24 @@ fn group_header(
         galley,
         group.color.color(),
     );
-    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("Group {name}")));
+    response.widget_info(|| {
+        WidgetInfo::labeled(
+            Role::Button,
+            true,
+            tr_format!("Group {name}", "Группа «{name}»"),
+        )
+    });
     let response = response.on_hover_ui(|ui| {
-        ui.label(text::ui(format!(
+        ui.label(text::ui(tr_format!(
             "Group {} · {} · {} · click to {}",
+            "Группа «{}» · {} · {} · нажмите, чтобы {}",
             group.name,
             text::counted(count, "tab", "tabs"),
             group.color.label(),
             if group.collapsed {
-                "expand"
+                tr!("expand", "развернуть")
             } else {
-                "collapse"
+                tr!("collapse", "свернуть")
             }
         )));
     });
@@ -814,7 +833,7 @@ fn group_menu(
         *renaming = (group.id, group.name.clone());
     }
     ui.horizontal(|ui| {
-        ui.label(text::ui("Name"));
+        ui.label(text::ui(tr!("Name", "Имя")));
         let edit = ui.add(egui::TextEdit::singleline(&mut renaming.1).desired_width(140.0));
         if edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
             actions.push(StripAction::RenameGroup(
@@ -824,12 +843,12 @@ fn group_menu(
             ui.close();
         }
     });
-    if ui.button("Rename").clicked() {
+    if ui.button(tr!("Rename", "Переименовать")).clicked() {
         let name = renaming.1.trim().to_owned();
         actions.push(StripAction::RenameGroup(group.id, name));
         ui.close();
     }
-    ui.menu_button("Color", |ui| {
+    ui.menu_button(tr!("Color", "Цвет"), |ui| {
         for color in TagColor::ALL {
             if color_button(ui, color, color == group.color).clicked() {
                 actions.push(StripAction::GroupColor(group.id, color));
@@ -840,20 +859,20 @@ fn group_menu(
     widgets::rule(ui);
     if ui
         .button(if group.collapsed {
-            "Expand"
+            tr!("Expand", "Развернуть")
         } else {
-            "Collapse"
+            tr!("Collapse", "Свернуть")
         })
         .clicked()
     {
         actions.push(StripAction::ToggleGroup(group.id));
         ui.close();
     }
-    if ui.button("Ungroup").clicked() {
+    if ui.button(tr!("Ungroup", "Разгруппировать")).clicked() {
         actions.push(StripAction::UngroupAll(group.id));
         ui.close();
     }
-    if ui.button("Close Group").clicked() {
+    if ui.button(tr!("Close Group", "Закрыть группу")).clicked() {
         actions.push(StripAction::CloseGroup(group.id));
         ui.close();
     }
@@ -980,7 +999,7 @@ fn tab_cell(
             painter.line_segment([center + vec2(-r, r), center + vec2(r, -r)], stroke);
             widgets::focus_ring(ui, close);
         }
-        let name = format!("Close {}", tab.label);
+        let name = tr_format!("Close {}", "Закрыть «{}»", tab.label);
         close.widget_info(|| WidgetInfo::labeled(Role::Button, true, &name));
         if close.clicked() {
             actions.push(StripAction::Close(index));
@@ -988,7 +1007,7 @@ fn tab_cell(
         }
     }
     let name = if tab.session {
-        format!("{} (agent session)", tab.label)
+        tr_format!("{} (agent session)", "{} (сеанс агента)", tab.label)
     } else {
         tab.label.clone()
     };
@@ -1024,22 +1043,24 @@ fn tooltip(tab: &StripTab, group: Option<&StripGroup>) -> String {
         tip.push_str(&tab.state.describe());
     }
     if tab.agents > 0 {
-        tip.push_str(&format!(
+        tip.push_str(&tr_format!(
             "\n{} on this file",
+            "\nАгенты для этого файла — {}",
             text::counted(tab.agents, "agent", "agents")
         ));
     }
     if tab.unread > 0 {
-        tip.push_str(&format!(
+        tip.push_str(&tr_format!(
             "\n{} since you last looked",
+            "\nС последнего просмотра — {}",
             text::counted(tab.unread, "agent edit", "agent edits")
         ));
     }
     if let Some(color) = tab.color {
-        tip.push_str(&format!("\nTag: {}", color.label()));
+        tip.push_str(&tr_format!("\nTag: {}", "\nМетка — {}", color.label()));
     }
     if let Some(group) = group {
-        tip.push_str(&format!("\nGroup: {}", group.name));
+        tip.push_str(&tr_format!("\nGroup: {}", "\nГруппа — {}", group.name));
     }
     tip
 }
@@ -1070,29 +1091,39 @@ impl MenuTab {
 /// it is listed.
 pub fn tab_menu(ui: &mut Ui, tab: MenuTab, groups: &[StripGroup], actions: &mut Vec<StripAction>) {
     let index = tab.index;
-    if ui.button("Close Tab").clicked() {
+    if ui.button(tr!("Close Tab", "Закрыть вкладку")).clicked() {
         actions.push(StripAction::Close(index));
         ui.close();
     }
-    if ui.button("Close Other Tabs").clicked() {
+    if ui
+        .button(tr!("Close Other Tabs", "Закрыть другие вкладки"))
+        .clicked()
+    {
         actions.push(StripAction::CloseOthers(index));
         ui.close();
     }
-    if ui.button("Compare With…").clicked() {
+    if ui.button(tr!("Compare With…", "Сравнить с…")).clicked() {
         actions.push(StripAction::CompareWith(index));
         ui.close();
     }
     widgets::rule(ui);
     if ui
-        .button(if tab.pinned { "Unpin Tab" } else { "Pin Tab" })
+        .button(if tab.pinned {
+            tr!("Unpin Tab", "Открепить вкладку")
+        } else {
+            tr!("Pin Tab", "Закрепить вкладку")
+        })
         .clicked()
     {
         actions.push(StripAction::Pin(index));
         ui.close();
     }
-    ui.menu_button("Color", |ui| {
+    ui.menu_button(tr!("Color", "Цвет"), |ui| {
         if ui
-            .add(egui::Button::selectable(tab.color.is_none(), "None"))
+            .add(egui::Button::selectable(
+                tab.color.is_none(),
+                tr!("None", "Без цвета"),
+            ))
             .clicked()
         {
             actions.push(StripAction::Color(index, None));
@@ -1105,20 +1136,29 @@ pub fn tab_menu(ui: &mut Ui, tab: MenuTab, groups: &[StripGroup], actions: &mut 
             }
         }
     });
-    ui.menu_button("Group", |ui| {
-        if ui.button("New Group with Tab").clicked() {
+    ui.menu_button(tr!("Group", "Группа"), |ui| {
+        if ui
+            .button(tr!("New Group with Tab", "Новая группа с вкладкой"))
+            .clicked()
+        {
             actions.push(StripAction::NewGroup(index));
             ui.close();
         }
         for group in groups {
             if Some(group.id) != tab.group
-                && ui.button(format!("Add to “{}”", group.name)).clicked()
+                && ui
+                    .button(tr_format!("Add to “{}”", "Добавить в «{}»", group.name))
+                    .clicked()
             {
                 actions.push(StripAction::AddToGroup(index, group.id));
                 ui.close();
             }
         }
-        if tab.group.is_some() && ui.button("Remove from Group").clicked() {
+        if tab.group.is_some()
+            && ui
+                .button(tr!("Remove from Group", "Убрать из группы"))
+                .clicked()
+        {
             actions.push(StripAction::Ungroup(index));
             ui.close();
         }
@@ -1267,7 +1307,7 @@ fn all_tabs(
     );
     widgets::focus_ring(ui, &response);
     response.widget_info(|| WidgetInfo::labeled(Role::Button, true, label));
-    let response = response.on_hover_text("All tabs");
+    let response = response.on_hover_text(tr!("All tabs", "Все вкладки"));
     let mut shown = false;
     egui::Popup::menu(&response).show(|ui| {
         shown = true;
@@ -1301,7 +1341,7 @@ fn list_body(
     });
     let edit = ui.add(
         egui::TextEdit::singleline(&mut list.filter)
-            .hint_text("Filter tabs")
+            .hint_text(tr!("Filter tabs", "Фильтр вкладок"))
             .desired_width(f32::INFINITY),
     );
     if opened {
@@ -1331,7 +1371,10 @@ fn list_body(
     }
     widgets::rule(ui);
     if matches.is_empty() {
-        ui.label(text::caption("No tab matches."));
+        ui.label(text::caption(tr!(
+            "No tab matches.",
+            "Подходящих вкладок нет."
+        )));
         return;
     }
     let cursor = list.cursor;
@@ -1420,7 +1463,7 @@ fn list_row(
         tail.push((group.name.clone(), group.color.color()));
     }
     if tab.pinned {
-        tail.push(("Pinned".to_owned(), DARK.text_muted));
+        tail.push((tr!("Pinned", "Закреплено").to_owned(), DARK.text_muted));
     }
     for (label, color) in tail {
         let galley = painter.layout_no_wrap(label, fonts::caption(), color);

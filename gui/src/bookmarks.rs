@@ -55,7 +55,13 @@ pub fn merge(replies: &[Value]) -> Result<Listing, String> {
     let mut truncated = false;
     for reply in replies {
         let entries = reply["entries"].as_array().ok_or_else(|| {
-            crate::mcp::tools::reply_message(reply, "The server returned no annotations.")
+            crate::mcp::tools::reply_message(
+                reply,
+                tr!(
+                    "The server returned no annotations.",
+                    "Сервер не вернул аннотации."
+                ),
+            )
         })?;
         revision = revision.max(reply["revision"].as_u64());
         truncated |= reply["next_offset"].as_u64().is_some();
@@ -80,9 +86,15 @@ pub fn merge(replies: &[Value]) -> Result<Listing, String> {
                 }
                 _ => continue,
             };
-            let value = entry["value"].as_str().ok_or("The bookmark has no text.")?;
+            let value = entry["value"]
+                .as_str()
+                .ok_or(tr!("The bookmark has no text.", "В закладке нет текста."))?;
             if entry["value_truncated"] == true || value.len() > crate::mcp::text::MAX_VALUE_BYTES {
-                return Err("The bookmark could not be read in full.".into());
+                return Err(tr!(
+                    "The bookmark could not be read in full.",
+                    "Не удалось прочитать закладку целиком."
+                )
+                .into());
             }
             let value = Some(value.to_owned());
             let row = rows.entry(address).or_insert_with(|| Bookmark {
@@ -177,8 +189,13 @@ pub fn parse_saved(reply: &Value) -> Result<Saved, String> {
         Some("applied" | "unchanged") => Ok(Saved::Applied),
         Some("conflict") => Ok(Saved::Conflict),
         _ => {
-            let mut message =
-                crate::mcp::tools::reply_message(reply, "The annotations were not saved.");
+            let mut message = crate::mcp::tools::reply_message(
+                reply,
+                tr!(
+                    "The annotations were not saved.",
+                    "Не удалось сохранить аннотации."
+                ),
+            );
             for error in reply["errors"].as_array().into_iter().flatten() {
                 if let Some(text) = error["message"].as_str() {
                     message.push('\n');
@@ -266,9 +283,11 @@ fn coherent_listing(replies: &[Value]) -> Result<Listing, String> {
             page["status"] != "complete" || page["revision"].as_u64() != listing.revision
         })
     {
-        return Err(
-            "The bookmarks changed while loading. Retry to read the current values.".into(),
-        );
+        return Err(tr!(
+            "The bookmarks changed while loading. Retry to read the current values.",
+            "Во время загрузки закладки изменились. Повторите запрос, чтобы обновить их."
+        )
+        .into());
     }
     Ok(listing)
 }
@@ -293,7 +312,11 @@ fn complete_draft(
     }
     let target = coherent_listing(&replies)?;
     if listing.revision != target.revision || target.truncated {
-        return Err("Could not read the complete bookmark. Retry to refresh.".into());
+        return Err(tr!(
+            "Could not read the complete bookmark. Retry to refresh.",
+            "Не удалось прочитать закладку целиком. Повторите запрос."
+        )
+        .into());
     }
     listing.bookmarks.retain(|row| row.address != address);
     listing.bookmarks.extend(target.bookmarks);
@@ -496,7 +519,7 @@ impl Bookmarks {
             Some(Ok(Saved::Conflict)) => {
                 self.message = Some((
                     false,
-                    "The annotations changed since they were read. Review the reloaded bookmarks and save again."
+                    tr!("The annotations changed since they were read. Review the reloaded bookmarks and save again.", "Аннотации изменились с момента чтения. Проверьте обновлённые закладки и сохраните их заново.")
                         .into(),
                 ));
                 self.invalidate();
@@ -514,7 +537,14 @@ impl Bookmarks {
         current: Option<(u64, String)>,
     ) -> Option<Action> {
         let Some((generation, binary_id)) = binary else {
-            widgets::empty_state(ui, "Open a binary to keep bookmarks.", None);
+            widgets::empty_state(
+                ui,
+                tr!(
+                    "Open a binary to keep bookmarks.",
+                    "Откройте файл, чтобы создавать закладки."
+                ),
+                None,
+            );
             return None;
         };
         self.select_binary(generation, binary_id);
@@ -528,12 +558,14 @@ impl Bookmarks {
         }
 
         ui.horizontal(|ui| {
-            widgets::subheader(ui, "Annotations")
-                .on_hover_text("Stated by a user or an agent; not observed or inferred by Zword.");
+            widgets::subheader(ui, tr!("Annotations", "Аннотации")).on_hover_text(tr!(
+                "Stated by a user or an agent; not observed or inferred by Zword.",
+                "Добавлено пользователем или агентом вручную."
+            ));
             if let Some((address, label)) = current.clone()
                 && widgets::action_with_hint(
                     ui,
-                    "Bookmark Here",
+                    tr!("Bookmark Here", "Добавить закладку"),
                     Some(crate::shortcuts::BOOKMARK),
                     None,
                 )
@@ -571,7 +603,10 @@ impl Bookmarks {
             Some(Ok(listing)) => listing.clone(),
             Some(Err(error)) => {
                 crate::overview::error_line(ui, error);
-                if ui.add(widgets::small_action("Retry")).clicked() {
+                if ui
+                    .add(widgets::small_action(tr!("Retry", "Повторить")))
+                    .clicked()
+                {
                     self.invalidate();
                 }
                 return None;
@@ -581,8 +616,9 @@ impl Bookmarks {
         if listing.truncated {
             ui.horizontal(|ui| {
                 crate::overview::status_badge(ui, &Status::Partial, "");
-                ui.label(text::caption(format!(
+                ui.label(text::caption(tr_format!(
                     "Showing the first {} read.",
+                    "Показано только начало списка — {}.",
                     text::counted(
                         listing.bookmarks.len(),
                         "bookmark or note",
@@ -594,8 +630,9 @@ impl Bookmarks {
         if listing.bookmarks.is_empty() {
             widgets::empty_state(
                 ui,
-                &format!(
+                &tr_format!(
                     "No bookmarks yet. {} adds one at the current location.",
+                    "Закладок пока нет. Нажмите {}, чтобы добавить закладку здесь.",
                     text::key_hint(crate::shortcuts::BOOKMARK)
                 ),
                 None,
@@ -613,7 +650,13 @@ impl Bookmarks {
         }
         if let Some(bookmark) = remove {
             if self.saving() || self.dirty() {
-                widgets::flash(&ctx, "Finish editing the current bookmark first");
+                widgets::flash(
+                    &ctx,
+                    tr!(
+                        "Finish editing the current bookmark first",
+                        "Сначала завершите правку текущей закладки"
+                    ),
+                );
             } else {
                 self.submit(&ctx, worker, binary_id, remove_edits(&bookmark));
             }
@@ -634,13 +677,13 @@ impl Bookmarks {
             .num_columns(2)
             .spacing([tokens::S4, tokens::S2])
             .show(ui, |ui| {
-                ui.label(text::ui("Address"));
+                ui.label(text::ui(tr!("Address", "Адрес")));
                 ui.label(text::code(text::addr(draft.address)).color(DARK.observed));
                 ui.end_row();
-                ui.label(text::ui("Label"));
+                ui.label(text::ui(tr!("Label", "Метка")));
                 let label = ui.add(
                     egui::TextEdit::singleline(&mut draft.label)
-                        .hint_text(text::caption("Label"))
+                        .hint_text(text::caption(tr!("Label", "Метка")))
                         .desired_width(f32::INFINITY),
                 );
                 if std::mem::take(&mut self.focus_draft) {
@@ -650,10 +693,13 @@ impl Bookmarks {
                     pressed = Some(DialogButton::Primary);
                 }
                 ui.end_row();
-                ui.label(text::ui("Note"));
+                ui.label(text::ui(tr!("Note", "Заметка")));
                 ui.add(
                     egui::TextEdit::multiline(&mut draft.note)
-                        .hint_text(text::caption("Note at this address (an address comment)"))
+                        .hint_text(text::caption(tr!(
+                            "Note at this address (an address comment)",
+                            "Комментарий к этому адресу"
+                        )))
                         .desired_rows(2)
                         .desired_width(f32::INFINITY),
                 );
@@ -661,10 +707,10 @@ impl Bookmarks {
             });
         if let Some(latest) = conflict {
             if latest.label != self.base.label {
-                changed_elsewhere(ui, "Label", latest.label.as_deref());
+                changed_elsewhere(ui, tr!("Label", "Метка"), latest.label.as_deref());
             }
             if latest.note != self.base.note {
-                changed_elsewhere(ui, "Note", latest.note.as_deref());
+                changed_elsewhere(ui, tr!("Note", "Заметка"), latest.note.as_deref());
             }
             if let Some(choice) = conflict_buttons(ui) {
                 self.update_draft(Some(choice));
@@ -678,7 +724,12 @@ impl Bookmarks {
         let height = 3.0 * tokens::S2 + tokens::HAIRLINE + tokens::ROW;
         let buttons = ui
             .allocate_ui(egui::vec2(ui.available_width(), height), |ui| {
-                widgets::dialog_buttons(ui, "Cancel", "Save", ready)
+                widgets::dialog_buttons(
+                    ui,
+                    tr!("Cancel", "Отмена"),
+                    tr!("Save", "Сохранить"),
+                    ready,
+                )
             })
             .inner;
         ui.add_space(tokens::S2);
@@ -698,12 +749,14 @@ fn ui_width(ui: &Ui, label: &str) -> f32 {
 /// Which bookmark a row action is for.
 type RowPick = Option<Bookmark>;
 
-const BOOKMARK_HEADERS: [(&str, bool); 4] = [
-    ("Address", false),
-    ("Label", false),
-    ("Note", false),
-    ("", false),
-];
+fn bookmark_headers() -> [(&'static str, bool); 4] {
+    [
+        (tr!("Address", "Адрес"), false),
+        (tr!("Label", "Метка"), false),
+        (tr!("Note", "Заметка"), false),
+        ("", false),
+    ]
+}
 
 /// The bookmarks as a dense table: address, label (with "Agent" when an
 /// agent stated it), note, and Edit / Remove. A click on a row goes there.
@@ -716,30 +769,42 @@ fn bookmark_table(ui: &mut Ui, bookmarks: &[Bookmark]) -> (Option<Action>, RowPi
     let label_width = bookmarks
         .iter()
         .map(|b| {
-            let label = ui_width(ui, b.label.as_deref().unwrap_or("Note"));
+            let label = ui_width(ui, b.label.as_deref().unwrap_or(tr!("Note", "Заметка")));
             let agent = if b.by.as_deref() == Some("agent") {
-                measure.caption(ui, "Agent") + spacing
+                measure.caption(ui, tr!("Agent", "Агент")) + spacing
             } else {
                 0.0
             };
             label + agent
         })
         .fold(0.0, f32::max);
-    let agent_width = measure.caption(ui, "Agent") + spacing;
+    let agent_width = measure.caption(ui, tr!("Agent", "Агент")) + spacing;
     let note_width = measure.caption_widest(ui, bookmarks.iter().filter_map(|b| b.note.as_deref()));
     let padding = 2.0 * ui.spacing().button_padding.x;
-    let actions_width =
-        measure.caption(ui, "Edit") + measure.caption(ui, "Remove") + 2.0 * padding + spacing;
+    let actions_width = measure.caption(ui, tr!("Edit", "Изменить"))
+        + measure.caption(ui, tr!("Remove", "Удалить"))
+        + 2.0 * padding
+        + spacing;
     // Columns are shown whole; the note leaves first (it is then on the
     // label's hover).
     let columns = layout_columns_whole(
         ui,
         &[
-            Col::fixed(measure.mono(digits).max(measure.caption(ui, "Address"))),
-            Col::flex(label_width, measure.caption(ui, "Label") * 2.0),
-            Col::flex(note_width, measure.caption(ui, "Note") * 2.0)
-                .yielding()
-                .optional(1),
+            Col::fixed(
+                measure
+                    .mono(digits)
+                    .max(measure.caption(ui, tr!("Address", "Адрес"))),
+            ),
+            Col::flex(
+                label_width,
+                measure.caption(ui, tr!("Label", "Метка")) * 2.0,
+            ),
+            Col::flex(
+                note_width,
+                measure.caption(ui, tr!("Note", "Заметка")) * 2.0,
+            )
+            .yielding()
+            .optional(1),
             Col::fixed(actions_width),
         ],
     );
@@ -750,7 +815,7 @@ fn bookmark_table(ui: &mut Ui, bookmarks: &[Bookmark]) -> (Option<Action>, RowPi
     dense_table(
         ui,
         "bookmarks_table",
-        &BOOKMARK_HEADERS,
+        &bookmark_headers(),
         &columns,
         bookmarks.len(),
         true,
@@ -763,11 +828,15 @@ fn bookmark_table(ui: &mut Ui, bookmarks: &[Bookmark]) -> (Option<Action>, RowPi
                             ui,
                             text::code(text::addr_col(bookmark.address, digits))
                                 .color(DARK.observed),
-                            Some(&format!("Go to {}", text::addr(bookmark.address))),
+                            Some(&tr_format!(
+                                "Go to {}",
+                                "Перейти к адресу {}",
+                                text::addr(bookmark.address)
+                            )),
                         );
                     }
                     1 => {
-                        let label = bookmark.label.as_deref().unwrap_or("Note");
+                        let label = bookmark.label.as_deref().unwrap_or(tr!("Note", "Заметка"));
                         let agent = bookmark.by.as_deref() == Some("agent");
                         let hover = bookmark
                             .note
@@ -781,8 +850,8 @@ fn bookmark_table(ui: &mut Ui, bookmarks: &[Bookmark]) -> (Option<Action>, RowPi
                                 Layout::left_to_right(Align::Center),
                                 |ui| cell(ui, text::ui(label), hover.as_deref()),
                             );
-                            ui.label(text::caption("Agent").color(DARK.inferred))
-                                .on_hover_text("An agent stated this");
+                            ui.label(text::caption(tr!("Agent", "Агент")).color(DARK.inferred))
+                                .on_hover_text(tr!("An agent stated this", "Добавлено агентом"));
                         } else {
                             cell(ui, text::ui(label), hover.as_deref());
                         }
@@ -794,10 +863,16 @@ fn bookmark_table(ui: &mut Ui, bookmarks: &[Bookmark]) -> (Option<Action>, RowPi
                     }
                     _ => {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if ui.add(widgets::small_action("Remove")).clicked() {
+                            if ui
+                                .add(widgets::small_action(tr!("Remove", "Удалить")))
+                                .clicked()
+                            {
                                 remove = Some(bookmark.clone());
                             }
-                            if ui.add(widgets::small_action("Edit")).clicked() {
+                            if ui
+                                .add(widgets::small_action(tr!("Edit", "Изменить")))
+                                .clicked()
+                            {
                                 edit = Some(bookmark.clone());
                             }
                         });

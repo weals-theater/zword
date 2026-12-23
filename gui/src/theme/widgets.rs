@@ -295,7 +295,7 @@ pub fn tab_row<T: Copy + PartialEq>(
         );
         let response = ui
             .interact(rect, base.with("more"), Sense::click())
-            .on_hover_text("More views");
+            .on_hover_text(tr!("More views", "Ещё панели"));
         let look = TabLook {
             selected: overflowed_active.is_some(),
             hovered: response.hovered(),
@@ -311,7 +311,12 @@ pub fn tab_row<T: Copy + PartialEq>(
             variant.text_color(look),
             pad.min(6.0),
         );
-        report_tab(ui, &response, "More views", look.selected);
+        report_tab(
+            ui,
+            &response,
+            tr!("More views", "Ещё панели"),
+            look.selected,
+        );
         egui::Popup::menu(&response).show(|ui| {
             for (index, (tab, label)) in tabs.iter().enumerate().skip(shown) {
                 let selected = Some(index) == active_index;
@@ -461,7 +466,11 @@ pub fn column_header(
         sort.toggle(column);
     }
     if sortable {
-        response.on_hover_text(format!("Sort by {}", label.to_lowercase()))
+        response.on_hover_text(tr_format!(
+            "Sort by {}",
+            "Сортировать по полю «{}»",
+            label.to_lowercase()
+        ))
     } else {
         response
     }
@@ -689,7 +698,10 @@ pub fn nav_arrow(
         None => hint.clone(),
     };
     response
-        .on_hover_text(format!("{hint}\nRight-click for the history"))
+        .on_hover_text(tr_format!(
+            "{hint}\nRight-click for the history",
+            "{hint}\nПравая кнопка мыши открывает историю"
+        ))
         .on_disabled_hover_text(disabled)
 }
 
@@ -955,8 +967,11 @@ pub fn dialog_header(ui: &mut Ui, title: &str) -> bool {
             painter.line_segment([center - Vec2::splat(r), center + Vec2::splat(r)], stroke);
             painter.line_segment([center + vec2(-r, r), center + vec2(r, -r)], stroke);
             focus_ring(ui, &response);
-            response.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Close"));
-            close = response.on_hover_text("Close (Esc)").clicked();
+            response
+                .widget_info(|| WidgetInfo::labeled(Role::Button, true, tr!("Close", "Закрыть")));
+            close = response
+                .on_hover_text(tr!("Close (Esc)", "Закрыть (Esc)"))
+                .clicked();
         });
     });
     rule(ui);

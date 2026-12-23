@@ -454,24 +454,29 @@ fn set_last_width(ctx: &egui::Context, rail: Rail, width: f32) {
 
 fn rail_name(rail: Rail) -> &'static str {
     match rail {
-        Rail::Functions => "Functions",
-        Rail::Inspector => "Inspector",
+        Rail::Functions => tr!("Functions", "Функции"),
+        Rail::Inspector => tr!("Inspector", "Инспектор"),
     }
 }
 
 /// The tooltip of a strip the user folded by dragging the pane's edge.
 pub fn user_folded_hint(rail: Rail) -> String {
-    format!("{} folded. Click to open it.", rail_name(rail))
+    tr_format!(
+        "{} folded. Click to open it.",
+        "Панель «{}» свёрнута. Нажмите, чтобы открыть.",
+        rail_name(rail)
+    )
 }
 
 /// The tooltip of a folded pane's strip.
 pub fn folded_hint(rail: Rail) -> String {
     let other = match rail {
-        Rail::Functions => "inspector",
-        Rail::Inspector => "function list",
+        Rail::Functions => tr!("inspector", "Инспектор"),
+        Rail::Inspector => tr!("function list", "Функции"),
     };
-    format!(
+    tr_format!(
         "{} folded to keep the code readable. Click to open it; the {other} folds instead.",
+        "Панель «{}» свёрнута, чтобы оставить место для кода. Нажмите, чтобы открыть её и свернуть панель «{other}».",
         rail_name(rail)
     )
 }
@@ -482,7 +487,13 @@ fn folded_strip(ui: &mut Ui, rail: Rail, by_user: bool) -> egui::Response {
     let rect = ui.max_rect();
     let response = ui.interact(rect, ui.scope_id().with("fold"), Sense::click());
     let name = rail_name(rail);
-    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("Open {name}")));
+    response.widget_info(|| {
+        WidgetInfo::labeled(
+            Role::Button,
+            true,
+            tr_format!("Open {name}", "Открыть панель «{name}»"),
+        )
+    });
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
         if response.hovered() {

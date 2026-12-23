@@ -307,12 +307,13 @@ impl TypeEditor {
             }
             self.save_error = match reply.status {
                 DefineStatus::Rejected if reply.blocked() => None,
-                _ => Some(
-                    reply
-                        .message
-                        .clone()
-                        .unwrap_or_else(|| "The server did not store the types.".into()),
-                ),
+                _ => Some(reply.message.clone().unwrap_or_else(|| {
+                    tr!(
+                        "The server did not store the types.",
+                        "Сервер не сохранил типы."
+                    )
+                    .into()
+                })),
             };
             // The errors show as the layout of this text.
             self.checked = Some((self.key(), Ok(reply.clone())));
@@ -320,19 +321,20 @@ impl TypeEditor {
         }
         let names: Vec<String> = reply.types.iter().map(TypeLayout::title).collect();
         let what = match names.as_slice() {
-            [] => "the types".to_owned(),
+            [] => tr!("the types", "типы").to_owned(),
             [one] => one.clone(),
-            [first, rest @ ..] => format!(
+            [first, rest @ ..] => tr_format!(
                 "{first} and {}",
+                "{first} и ещё {}",
                 text::counted(rest.len(), "other", "others")
             ),
         };
         let verb = if reply.status == DefineStatus::Unchanged {
-            "Kept"
+            tr!("Kept", "Без изменений ·")
         } else if matches!(self.mode, Some(EditorMode::Edit { .. })) || self.ask_replace {
-            "Replaced"
+            tr!("Replaced", "Заменено ·")
         } else {
-            "Defined"
+            tr!("Defined", "Определено ·")
         };
         let mut steps: Vec<TypeStep> = saved.define.steps;
         let mut revision = saved.define.revision;
@@ -342,13 +344,18 @@ impl TypeEditor {
         if let Some((write, ty)) = saved.applied
             && let Some(target) = &self.then_apply
         {
-            notice = format!("{notice}; set {} to {ty}", target.shown());
+            notice = tr_format!(
+                "{notice}; set {} to {ty}",
+                "{notice}. Для {} задан тип {ty}",
+                target.shown()
+            );
             match write.reply.status {
                 ApplyStatus::Applied | ApplyStatus::Unchanged => {}
                 ApplyStatus::Partial => warning = Some(write.reply.explanation()),
                 _ => {
-                    warning = Some(format!(
+                    warning = Some(tr_format!(
                         "{} was not set to {ty}: {}",
+                        "Для {} не удалось задать тип {ty} · {}",
                         target.shown(),
                         write.reply.explanation()
                     ))
@@ -363,7 +370,11 @@ impl TypeEditor {
         if let Some((ty, message)) = saved.apply_error
             && let Some(target) = &self.then_apply
         {
-            warning = Some(format!("{} was not set to {ty}: {message}", target.shown()));
+            warning = Some(tr_format!(
+                "{} was not set to {ty}: {message}",
+                "Для {} не удалось задать тип {ty} · {message}",
+                target.shown()
+            ));
         }
         if reply.skipped_layouts > 0 {
             let unreadable =
@@ -387,8 +398,10 @@ impl TypeEditor {
 
     fn title(&self) -> String {
         match &self.mode {
-            Some(EditorMode::Edit { kind, name }) => format!("Edit {} {name}", kind.label()),
-            _ => "New Type".to_owned(),
+            Some(EditorMode::Edit { kind, name }) => {
+                tr_format!("Edit {} {name}", "Правка {} {name}", kind.label())
+            }
+            _ => tr!("New Type", "Новый тип").to_owned(),
         }
     }
 
@@ -435,7 +448,11 @@ impl TypeEditor {
                     && self.error().is_none()
                     && laid_out
                     && (!refused || self.replacing());
-                let primary = if self.ask_replace { "Replace" } else { "Save" };
+                let primary = if self.ask_replace {
+                    tr!("Replace", "Заменить")
+                } else {
+                    tr!("Save", "Сохранить")
+                };
                 // The layout scrolls in what the foot (the apply option and
                 // the buttons) leaves.
                 let buttons_height =
@@ -463,10 +480,21 @@ impl TypeEditor {
                 // The declaration stays in view while the foot asks whether
                 // to discard it.
                 if self.confirm_discard {
-                    ui.label(text::ui("Discard the unsaved declaration?").color(DARK.text));
+                    ui.label(
+                        text::ui(tr!(
+                            "Discard the unsaved declaration?",
+                            "Отменить несохранённое объявление?"
+                        ))
+                        .color(DARK.text),
+                    );
                     let pressed = ui.scope(|ui| {
                         ui.set_max_height(buttons_height);
-                        widgets::dialog_buttons(ui, "Keep Editing", "Discard", true)
+                        widgets::dialog_buttons(
+                            ui,
+                            tr!("Keep Editing", "Продолжить правку"),
+                            tr!("Discard", "Отменить изменения"),
+                            true,
+                        )
                     });
                     match pressed.inner {
                         Some(widgets::DialogButton::Primary) => close = true,
@@ -477,7 +505,7 @@ impl TypeEditor {
                 }
                 let buttons = ui.scope(|ui| {
                     ui.set_max_height(buttons_height);
-                    widgets::dialog_buttons(ui, "Cancel", primary, can)
+                    widgets::dialog_buttons(ui, tr!("Cancel", "Отмена"), primary, can)
                 });
                 match buttons
                     .inner
@@ -526,12 +554,14 @@ impl TypeEditor {
             .and_then(|reply| reply.abi.clone());
         let save = SAVE;
         let line = match abi {
-            Some(abi) => format!(
+            Some(abi) => tr_format!(
                 "C declarations, laid out for {abi} as you type. Nothing is stored until {}.",
+                "Объявления C. Раскладка для {abi} рассчитывается при вводе. Для сохранения нажмите {}.",
                 text::key_hint(save)
             ),
-            None => format!(
+            None => tr_format!(
                 "C declarations, laid out as you type. Nothing is stored until {}.",
+                "Объявления C. Раскладка рассчитывается при вводе. Для сохранения нажмите {}.",
                 text::key_hint(save)
             ),
         };
@@ -588,7 +618,11 @@ impl TypeEditor {
         {
             _ if self.text.trim().is_empty() => {
                 ui.label(
-                    text::caption("Write a struct, union, enum or typedef.").color(DARK.text_muted),
+                    text::caption(tr!(
+                        "Write a struct, union, enum or typedef.",
+                        "Введите объявление struct, union, enum или typedef."
+                    ))
+                    .color(DARK.text_muted),
                 );
             }
             Some((_, Err(message))) => {
@@ -602,7 +636,10 @@ impl TypeEditor {
                             egui::Label::new(text::caption(line).color(DARK.bad))
                                 .sense(egui::Sense::click()),
                         )
-                        .on_hover_text("Click to put the cursor there");
+                        .on_hover_text(tr!(
+                            "Click to put the cursor there",
+                            "Нажмите, чтобы переместить курсор сюда"
+                        ));
                     if response.clicked() {
                         jump = error.char_index(&self.text);
                     }
@@ -631,7 +668,13 @@ impl TypeEditor {
                     ui.horizontal(|ui| {
                         let mut replace = self.ask_replace;
                         if ui
-                            .checkbox(&mut replace, text::caption("Replace the stored definition"))
+                            .checkbox(
+                                &mut replace,
+                                text::caption(tr!(
+                                    "Replace the stored definition",
+                                    "Заменить сохранённое определение"
+                                )),
+                            )
                             .changed()
                         {
                             self.ask_replace = replace;
@@ -641,15 +684,16 @@ impl TypeEditor {
                 if !reply.prototypes.is_empty() || !reply.variables.is_empty() {
                     ui.label(
                         text::caption(
-                            "Prototypes and variables are checked, not stored: apply them with Set Type… (Y).",
+                            tr!("Prototypes and variables are checked, not stored: apply them with Set Type… (Y).", "Прототипы и переменные проходят только проверку. Примените их через «Задать тип…» (Y)."),
                         )
                         .color(DARK.text_muted),
                     );
                 }
                 if reply.errors.is_empty() && reply.refused.is_empty() && current && !pending {
                     ui.label(
-                        text::caption(format!(
+                        text::caption(tr_format!(
                             "Laid out {}",
+                            "Рассчитана раскладка · {}",
                             text::counted(reply.types.len(), "type", "types")
                         ))
                         .color(DARK.ok),
@@ -665,9 +709,9 @@ impl TypeEditor {
             ui.horizontal(|ui| {
                 ui.spinner();
                 ui.label(text::caption(if self.saving {
-                    "Saving…"
+                    tr!("Saving…", "Сохранение…")
                 } else {
-                    "Laying out…"
+                    tr!("Laying out…", "Расчёт раскладки…")
                 }));
             });
         }
@@ -686,8 +730,16 @@ impl TypeEditor {
             .first_defined()
             .and_then(|defined| target.type_for(&defined));
         let label = match &ty {
-            Some(ty) => format!("Then set {} to {ty}", target.shown()),
-            None => format!("Then set {} to the type defined here", target.shown()),
+            Some(ty) => tr_format!(
+                "Then set {} to {ty}",
+                "Затем задать для {} тип {ty}",
+                target.shown()
+            ),
+            None => tr_format!(
+                "Then set {} to the type defined here",
+                "Затем присвоить {} созданный тип",
+                target.shown()
+            ),
         };
         ui.checkbox(&mut self.apply_too, text::caption(label));
     }
@@ -715,7 +767,13 @@ impl TypeEditor {
             }
         }
         if stale && !reply.types.is_empty() {
-            ui.label(text::caption("Laid out before the last change.").color(DARK.text_weak));
+            ui.label(
+                text::caption(tr!(
+                    "Laid out before the last change.",
+                    "Раскладка до последнего изменения."
+                ))
+                .color(DARK.text_weak),
+            );
         }
     }
 }
@@ -755,7 +813,12 @@ fn field_table(ui: &mut Ui, index: usize, layout: &TypeLayout) {
         .num_columns(4)
         .spacing([tokens::S5, tokens::S1])
         .show(ui, |ui| {
-            for header in ["Offset", "Size", "Name", "Type"] {
+            for header in [
+                tr!("Offset", "Смещение"),
+                tr!("Size", "Размер"),
+                tr!("Name", "Имя"),
+                tr!("Type", "Тип"),
+            ] {
                 ui.label(text::caption(header).color(DARK.text_muted));
             }
             ui.end_row();
@@ -769,7 +832,10 @@ fn field_table(ui: &mut Ui, index: usize, layout: &TypeLayout) {
                         let field = &layout.fields[index];
                         ui.label(text::code(text::addr(offset)));
                         let size = match (field.bits, size) {
-                            (Some((bit, width)), _) => format!(":{width} at bit {bit}"),
+                            (Some((bit, width)), _) => tr_format!(
+                                ":{width} at bit {bit}",
+                                "разрядность {width} с бита {bit}"
+                            ),
                             (None, Some(size)) => text::addr(size),
                             (None, None) => String::new(),
                         };
@@ -781,8 +847,12 @@ fn field_table(ui: &mut Ui, index: usize, layout: &TypeLayout) {
                         ui.label(text::code(text::addr(offset)).color(DARK.text_weak));
                         ui.label(text::code(text::addr(size)).color(DARK.text_weak));
                         ui.label(
-                            text::caption(format!("padding, {}", bytes(size)))
-                                .color(DARK.text_weak),
+                            text::caption(tr_format!(
+                                "padding, {}",
+                                "выравнивание, {}",
+                                bytes(size)
+                            ))
+                            .color(DARK.text_weak),
                         );
                         ui.label("");
                     }
@@ -798,7 +868,7 @@ fn enum_table(ui: &mut Ui, index: usize, layout: &TypeLayout) {
         .num_columns(2)
         .spacing([tokens::S5, tokens::S1])
         .show(ui, |ui| {
-            for header in ["Name", "Value"] {
+            for header in [tr!("Name", "Имя"), tr!("Value", "Значение")] {
                 ui.label(text::caption(header).color(DARK.text_muted));
             }
             ui.end_row();

@@ -1,3 +1,5 @@
+<p align="center"><strong><a href="README.ru.md">Русская версия · Сборка и первый пример</a></strong></p>
+
 <p align="center">
   <img src="docs/assets/zword-banner.png" alt="Zword" width="560">
 </p>

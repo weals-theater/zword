@@ -30,12 +30,27 @@ pub(super) fn code_facts(ui: &mut Ui, detail: &PairDetail) {
         .join("\n");
     let shown = ui.label(text::caption(blocks).color(DARK.text_muted));
     if !block_tip.is_empty() {
-        shown.on_hover_text(format!("Changed blocks:\n{block_tip}"));
+        shown.on_hover_text(tr_format!(
+            "Changed blocks:\n{block_tip}",
+            "Изменённые блоки\n{block_tip}"
+        ));
     }
     for (what, added, removed) in [
-        ("Calls", &code.calls_added, &code.calls_removed),
-        ("Strings", &code.strings_added, &code.strings_removed),
-        ("Constants", &code.constants_added, &code.constants_removed),
+        (
+            tr!("Calls", "Вызовы"),
+            &code.calls_added,
+            &code.calls_removed,
+        ),
+        (
+            tr!("Strings", "Строки"),
+            &code.strings_added,
+            &code.strings_removed,
+        ),
+        (
+            tr!("Constants", "Константы"),
+            &code.constants_added,
+            &code.constants_removed,
+        ),
     ] {
         if added.total == 0 && removed.total == 0 {
             continue;
@@ -49,18 +64,28 @@ pub(super) fn code_facts(ui: &mut Ui, detail: &PairDetail) {
                 let more = listed.total.saturating_sub(listed.items.len());
                 if more > 0 {
                     ui.label(
-                        text::caption(format!("{glyph} {} more", text::grouped(more as u64)))
-                            .color(color),
+                        text::caption(tr_format!(
+                            "{glyph} {} more",
+                            "{glyph} ещё {}",
+                            text::grouped(more as u64)
+                        ))
+                        .color(color),
                     );
                 }
             }
         });
     }
-    for (side, note) in [("old", &detail.old_text), ("new", &detail.new_text)] {
+    for (side, note) in [
+        (tr!("old", "старой"), &detail.old_text),
+        (tr!("new", "новой"), &detail.new_text),
+    ] {
         if !note.complete_text {
             warning_line(
                 ui,
-                &format!("The {side} build's pseudocode was cut at the decompile bound."),
+                &tr_format!(
+                    "The {side} build's pseudocode was cut at the decompile bound.",
+                    "Псевдокод {side} сборки обрезан по пределу декомпиляции."
+                ),
             );
         }
     }
@@ -70,7 +95,7 @@ pub(super) fn code_facts(ui: &mut Ui, detail: &PairDetail) {
 pub(super) fn pseudocode_heading(ui: &mut Ui, detail: &PairDetail) {
     let lines = &detail.lines;
     ui.horizontal(|ui| {
-        let heading = widgets::subheader(ui, "Pseudocode");
+        let heading = widgets::subheader(ui, tr!("Pseudocode", "Псевдокод"));
         if let Some(normalised) = &detail.normalised {
             heading.on_hover_text(normalised);
         }
@@ -94,8 +119,9 @@ pub(super) fn pseudocode_heading(ui: &mut Ui, detail: &PairDetail) {
         }
         if let Some(cut) = lines.cut_at {
             ui.label(
-                text::caption(format!(
+                text::caption(tr_format!(
                     "{} Cut at {} lines",
+                    "{} Ограничение по числу строк · {}",
                     text::WARN_GLYPH,
                     text::grouped(cut as u64)
                 ))
@@ -221,7 +247,12 @@ fn paint_hunk(ui: &Ui, rect: Rect, old_line: Option<usize>, new_line: Option<usi
     painter.text(
         pos2(rect.left() + tokens::S2, rect.center().y),
         egui::Align2::LEFT_CENTER,
-        format!("@@ old line {} · new line {}", at(old_line), at(new_line)),
+        tr_format!(
+            "@@ old line {} · new line {}",
+            "@@ старая строка {} · новая строка {}",
+            at(old_line),
+            at(new_line)
+        ),
         fonts::code_meta(),
         DARK.text_muted,
     );
@@ -324,7 +355,13 @@ pub(super) fn diff_lines(
             ui.allocate_exact_size(vec2(ui.available_width(), tokens::ROW), Sense::hover());
         let half = rect.width() / 2.0;
         let painter = ui.painter();
-        for (index, (label, name)) in [("Old", names.0), ("New", names.1)].into_iter().enumerate() {
+        for (index, (label, name)) in [
+            (tr!("Old", "Старая"), names.0),
+            (tr!("New", "Новая"), names.1),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let left = rect.left() + half * index as f32 + tokens::S2;
             let galley = painter.layout_no_wrap(
                 format!("{label} · {name}"),

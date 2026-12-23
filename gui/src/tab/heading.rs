@@ -36,24 +36,34 @@ pub(super) struct HeadingState {
 /// "131 complete · 2 partial", with unsupported and failed counts only
 /// when there are any.
 pub(crate) fn totals_text([complete, partial, unsupported, failed]: [u64; 4]) -> String {
-    let mut text = format!(
+    let mut text = tr_format!(
         "{} complete · {} partial",
+        "полностью {} · частично {}",
         text::grouped(complete),
         text::grouped(partial)
     );
     if unsupported > 0 {
-        text.push_str(&format!(" · {} unsupported", text::grouped(unsupported)));
+        text.push_str(&tr_format!(
+            " · {} unsupported",
+            " · не поддерживается {}",
+            text::grouped(unsupported)
+        ));
     }
     if failed > 0 {
-        text.push_str(&format!(" · {} failed", text::grouped(failed)));
+        text.push_str(&tr_format!(
+            " · {} failed",
+            " · ошибок {}",
+            text::grouped(failed)
+        ));
     }
     text
 }
 
 /// Every count, for the tooltip.
 fn totals_tip([complete, partial, unsupported, failed]: [u64; 4]) -> String {
-    format!(
+    tr_format!(
         "{} complete · {} partial · {} unsupported · {} failed",
+        "полностью {} · частично {} · не поддерживается {} · ошибок {}",
         text::grouped(complete),
         text::grouped(partial),
         text::grouped(unsupported),
@@ -66,9 +76,13 @@ fn totals_tip([complete, partial, unsupported, failed]: [u64; 4]) -> String {
 /// budget · …".
 pub(crate) fn finished_text(reason: &str, totals: Option<[u64; 4]>) -> String {
     let mut text = match reason {
-        "finished" => "Analyzed".to_owned(),
-        "cancelled" | "canceled" => "Analysis canceled".to_owned(),
-        other => format!("Analysis paused · {}", other.replace('_', " ")),
+        "finished" => tr!("Analyzed", "Анализ завершён").to_owned(),
+        "cancelled" | "canceled" => tr!("Analysis canceled", "Анализ отменён").to_owned(),
+        other => tr_format!(
+            "Analysis paused · {}",
+            "Анализ приостановлен · {}",
+            other.replace('_', " ")
+        ),
     };
     if let Some(totals) = totals {
         text.push_str(" · ");
@@ -88,15 +102,16 @@ pub(crate) fn format_name(format: &str) -> String {
         "coff" => "COFF".to_owned(),
         "wasm" | "webassembly" => "WebAssembly".to_owned(),
         "dex" => "DEX".to_owned(),
-        "jvm" | "class" => "JVM class".to_owned(),
+        "jvm" | "class" => tr!("JVM class", "Класс JVM").to_owned(),
         _ => format.to_owned(),
     }
 }
 
 /// Progress of a running analysis: "12 of 133 functions".
 pub(crate) fn running_text(done: u64, total: u64) -> String {
-    format!(
+    tr_format!(
         "{} functions",
+        "Функции · {}",
         text::progress(done as usize, Some(total as usize))
     )
 }
@@ -106,17 +121,23 @@ impl Tab {
     /// or `None` when they can.
     fn document_unavailable(&self) -> Option<&'static str> {
         if self.failed() {
-            return Some("Zword cannot analyze this file");
+            return Some(tr!(
+                "Zword cannot analyze this file",
+                "Zword не может проанализировать этот файл"
+            ));
         }
         if self.binary_id().is_some() {
             return None;
         }
         if self.loading() || self.dormant.is_some() {
-            Some("The file is still opening")
+            Some(tr!("The file is still opening", "Файл ещё открывается"))
         } else if self.session.attached {
-            Some("The session has no file open")
+            Some(tr!(
+                "The session has no file open",
+                "В сеансе нет открытого файла"
+            ))
         } else {
-            Some("No file is open")
+            Some(tr!("No file is open", "Нет открытого файла"))
         }
     }
 
@@ -126,14 +147,14 @@ impl Tab {
             return Some(reason);
         }
         if self.analysis.is_some() {
-            return Some("Analysis is running");
+            return Some(tr!("Analysis is running", "Идёт анализ"));
         }
         let finished = matches!(
             self.analysis_progress.as_ref().map(|p| &p.outcome),
             Some(Outcome::Finished(reason)) if reason == "finished"
         );
         if finished && self.analysis_error.is_none() {
-            return Some("This file is analyzed");
+            return Some(tr!("This file is analyzed", "Файл уже проанализирован"));
         }
         None
     }
@@ -191,7 +212,7 @@ impl Tab {
                             .flatten()
                             .collect();
                         Ok(if parts.is_empty() {
-                            "Not reported".to_owned()
+                            tr!("Not reported", "Нет данных").to_owned()
                         } else {
                             parts.join(" · ")
                         })
@@ -200,17 +221,20 @@ impl Tab {
         }
         let binary = self.state.binary.as_ref().expect("checked above");
         let format = match self.image_line.as_ref().map(|(_, result)| result) {
-            Some(Ok(line)) => Row::new("Format", line.clone()).tip("Observed by the engine"),
+            Some(Ok(line)) => Row::new(tr!("Format", "Формат"), line.clone())
+                .tip(tr!("Observed by the engine", "Определено движком")),
             Some(Err(error)) if !error.is_empty() => {
                 let error = text::error_text(error);
-                Row::new("Format", "Unavailable")
+                Row::new(tr!("Format", "Формат"), tr!("Unavailable", "Недоступно"))
                     .tip(error.detail.unwrap_or(error.message))
                     .tone(Tone::Muted)
             }
-            _ if self.image_remote.pending() => {
-                Row::new("Format", format!("Reading{}", text::ELLIPSIS)).tone(Tone::Muted)
-            }
-            _ => Row::new("Format", "—").tone(Tone::Muted),
+            _ if self.image_remote.pending() => Row::new(
+                tr!("Format", "Формат"),
+                tr_format!("Reading{}", "Чтение{}", text::ELLIPSIS),
+            )
+            .tone(Tone::Muted),
+            _ => Row::new(tr!("Format", "Формат"), "—").tone(Tone::Muted),
         };
         rows.push(format);
         if !self.session.attached
@@ -218,32 +242,40 @@ impl Tab {
             && meta.is_file()
         {
             rows.push(
-                Row::new("Size", file_summary::size_label(meta.len()))
+                Row::new(tr!("Size", "Размер"), file_summary::size_label(meta.len()))
                     .tip(binary.path.display().to_string()),
             );
         }
         let functions = if binary.loading {
             Row::new(
-                "Functions",
-                format!(
+                tr!("Functions", "Функции"),
+                tr_format!(
                     "Listing{} {}",
+                    "Загрузка{} {}",
                     text::ELLIPSIS,
                     text::grouped(binary.functions.len() as u64)
                 ),
             )
             .tone(Tone::Muted)
         } else if let Some(error) = &binary.error {
-            Row::new("Functions", "Not listed")
-                .tip(file_summary::failure_reason(error))
-                .tone(Tone::Bad)
+            Row::new(
+                tr!("Functions", "Функции"),
+                tr!("Not listed", "Список недоступен"),
+            )
+            .tip(file_summary::failure_reason(error))
+            .tone(Tone::Bad)
         } else {
             let count = binary.total.unwrap_or(binary.functions.len());
             let mut row = Row::new(
-                "Functions",
+                tr!("Functions", "Функции"),
                 format!(
                     "{} · {}",
                     text::counted(count, "function", "functions"),
-                    text::sentence_case(&format!("{} index", binary.index_status().label()))
+                    text::sentence_case(&tr_format!(
+                        "{} index",
+                        "индекс · {}",
+                        binary.index_status().label()
+                    ))
                 ),
             );
             if !matches!(
@@ -260,14 +292,18 @@ impl Tab {
         };
         rows.push(functions);
         let (analysis, tone) = self.analysis_line();
-        rows.push(Row::new("Analysis", analysis).tone(tone));
+        rows.push(Row::new(tr!("Analysis", "Анализ"), analysis).tone(tone));
         rows.push(match self.agents_here {
-            0 => Row::new("Agents", "None on this file").tone(Tone::Muted),
-            n => Row::new("Agents", text::counted(n, "agent", "agents")),
+            0 => Row::new(
+                tr!("Agents", "Агенты"),
+                tr!("None on this file", "Нет для этого файла"),
+            )
+            .tone(Tone::Muted),
+            n => Row::new(tr!("Agents", "Агенты"), text::counted(n, "agent", "agents")),
         });
         if let Some(id) = &binary.binary_id {
             rows.push(
-                Row::new("Binary ID", id.clone())
+                Row::new(tr!("Binary ID", "ID файла"), id.clone())
                     .tip(id.clone())
                     .tone(Tone::Muted)
                     .mono(),
@@ -283,25 +319,36 @@ impl Tab {
         if self.analysis.is_some() {
             return match self.analysis_progress.as_ref().and_then(|p| p.counts) {
                 Some((done, total)) => (
-                    format!("Analyzing · {}", running_text(done, total)),
+                    tr_format!("Analyzing · {}", "Анализ · {}", running_text(done, total)),
                     Tone::Normal,
                 ),
                 None => (
-                    format!("Preparing analysis{}", text::ELLIPSIS),
+                    tr_format!(
+                        "Preparing analysis{}",
+                        "Подготовка анализа{}",
+                        text::ELLIPSIS
+                    ),
                     Tone::Normal,
                 ),
             };
         }
         if let Some(message) = &self.analysis_error {
             return (
-                format!("Failed · {}", text::error_text(message).message),
+                tr_format!(
+                    "Failed · {}",
+                    "Ошибка · {}",
+                    text::error_text(message).message
+                ),
                 Tone::Bad,
             );
         }
         let Some(progress) = &self.analysis_progress else {
             return match &self.session.analysis_label {
                 Some(label) => (text::sentence_case(label), Tone::Normal),
-                None => ("Not analyzed".to_owned(), Tone::Muted),
+                None => (
+                    tr!("Not analyzed", "Анализ не проводился").to_owned(),
+                    Tone::Muted,
+                ),
             };
         };
         match &progress.outcome {
@@ -314,24 +361,37 @@ impl Tab {
                 },
             ),
             Outcome::Failed(message) => (
-                format!("Failed · {}", text::error_text(message).message),
+                tr_format!(
+                    "Failed · {}",
+                    "Ошибка · {}",
+                    text::error_text(message).message
+                ),
                 Tone::Bad,
             ),
-            Outcome::Running => ("Analyzing".to_owned(), Tone::Normal),
+            Outcome::Running => (tr!("Analyzing", "Анализ").to_owned(), Tone::Normal),
         }
     }
 
     pub(super) fn analysis_controls(&mut self, ui: &mut Ui) {
         if let Some(task) = &self.analysis {
-            let stopping = self.analysis_cancelling.then_some("Stopping analysis");
-            if widgets::action_with_hint(ui, labels::CANCEL_ANALYSIS, None, stopping).clicked() {
+            let stopping = self
+                .analysis_cancelling
+                .then_some(tr!("Stopping analysis", "Анализ останавливается"));
+            if widgets::action_with_hint(
+                ui,
+                labels::localized(labels::CANCEL_ANALYSIS),
+                None,
+                stopping,
+            )
+            .clicked()
+            {
                 self.analysis_cancelling = true;
                 task.cancel();
             }
             let progress = self.analysis_progress.as_ref();
             if let Some((done, total)) = progress.and_then(|p| p.counts) {
                 let words = if self.analysis_cancelling {
-                    format!("Stopping analysis{}", text::ELLIPSIS)
+                    tr_format!("Stopping analysis{}", "Остановка анализа{}", text::ELLIPSIS)
                 } else {
                     running_text(done, total)
                 };
@@ -344,17 +404,22 @@ impl Tab {
                     bar.on_hover_text(totals_tip(totals));
                 }
                 if let Some(rate) = self.analysis_rate.per_second {
-                    ui.label(text::caption(format!(
+                    ui.label(text::caption(tr_format!(
                         "{} functions/s",
+                        "{} функц./с",
                         text::grouped(rate)
                     )));
                 }
             } else {
                 ui.add(egui::Spinner::new().size(tokens::CAPTION));
                 ui.label(text::caption(if self.analysis_cancelling {
-                    format!("Stopping analysis{}", text::ELLIPSIS)
+                    tr_format!("Stopping analysis{}", "Остановка анализа{}", text::ELLIPSIS)
                 } else {
-                    format!("Preparing analysis{}", text::ELLIPSIS)
+                    tr_format!(
+                        "Preparing analysis{}",
+                        "Подготовка анализа{}",
+                        text::ELLIPSIS
+                    )
                 }));
             }
             return;
@@ -373,9 +438,9 @@ impl Tab {
             return;
         }
         let label = match outcome {
-            Some(_) => labels::RESUME_ANALYSIS,
-            None if self.analysis_error.is_some() => labels::RETRY_ANALYSIS,
-            None => labels::ANALYZE,
+            Some(_) => labels::localized(labels::RESUME_ANALYSIS),
+            None if self.analysis_error.is_some() => labels::localized(labels::RETRY_ANALYSIS),
+            None => labels::localized(labels::ANALYZE),
         };
         let reason = self.analyze_unavailable();
         if widgets::action_with_hint(ui, label, None, reason).clicked() && self.can_analyze() {
@@ -383,11 +448,18 @@ impl Tab {
         }
         let failed = |ui: &mut Ui, message: &str| {
             let error = text::error_text(message);
-            ui.label(text::caption(format!("{} Analysis failed", text::BAD_GLYPH)).color(DARK.bad))
-                .on_hover_text(match error.detail {
-                    Some(detail) => format!("{}\n{detail}", error.message),
-                    None => error.message,
-                });
+            ui.label(
+                text::caption(tr_format!(
+                    "{} Analysis failed",
+                    "{} Ошибка анализа",
+                    text::BAD_GLYPH
+                ))
+                .color(DARK.bad),
+            )
+            .on_hover_text(match error.detail {
+                Some(detail) => format!("{}\n{detail}", error.message),
+                None => error.message,
+            });
         };
         if let Some(message) = &self.analysis_error {
             failed(ui, message);
@@ -410,13 +482,19 @@ impl Tab {
         self.history_arrow(ui, true);
         self.history_arrow(ui, false);
         let document = self.document_unavailable();
-        if widgets::action_with_hint(ui, labels::GO_TO, Some(shortcuts::GO_TO), document).clicked()
+        if widgets::action_with_hint(
+            ui,
+            labels::localized(labels::GO_TO),
+            Some(shortcuts::GO_TO),
+            document,
+        )
+        .clicked()
         {
             self.open_go_to();
         }
         if widgets::action_with_hint(
             ui,
-            labels::QUICK_OPEN,
+            labels::localized(labels::QUICK_OPEN),
             Some(shortcuts::QUICK_OPEN),
             document,
         )
@@ -441,18 +519,24 @@ impl Tab {
         let (arrow, label, shortcut, reason, list) = if back {
             (
                 widgets::Arrow::Back,
-                labels::BACK,
+                labels::localized(labels::BACK),
                 shortcuts::back(mac),
-                "No earlier place in this tab",
-                "Back History",
+                tr!(
+                    "No earlier place in this tab",
+                    "В этой вкладке нет предыдущих позиций"
+                ),
+                tr!("Back History", "История переходов назад"),
             )
         } else {
             (
                 widgets::Arrow::Forward,
-                labels::FORWARD,
+                labels::localized(labels::FORWARD),
                 shortcuts::forward(mac),
-                "No later place in this tab",
-                "Forward History",
+                tr!(
+                    "No later place in this tab",
+                    "В этой вкладке нет следующих позиций"
+                ),
+                tr!("Forward History", "История переходов вперёд"),
             )
         };
         let count = self.history_len(back);
@@ -487,7 +571,7 @@ impl Tab {
     /// waiting for its artifact, or a file the engine cannot analyze.
     pub(super) fn placeholder(&mut self, ui: &mut Ui) {
         if self.dormant.is_some() {
-            file_summary::loading(ui, &format!("Opening{}", text::ELLIPSIS));
+            file_summary::loading(ui, &tr_format!("Opening{}", "Открытие{}", text::ELLIPSIS));
             return;
         }
         if self
@@ -496,7 +580,10 @@ impl Tab {
             .as_ref()
             .is_some_and(|binary| binary.loading)
         {
-            file_summary::loading(ui, &format!("Listing functions{}", text::ELLIPSIS));
+            file_summary::loading(
+                ui,
+                &tr_format!("Listing functions{}", "Загрузка функций{}", text::ELLIPSIS),
+            );
             return;
         }
         if let Some(raw) = self.state.binary.as_ref().and_then(|b| b.error.clone()) {
@@ -506,8 +593,9 @@ impl Tab {
         if self.session.attached && self.session.id.is_some() {
             file_summary::loading(
                 ui,
-                &format!(
+                &tr_format!(
                     "Waiting for an artifact from this session{}",
+                    "Ожидание файла из сеанса{}",
                     text::ELLIPSIS
                 ),
             );
@@ -517,9 +605,12 @@ impl Tab {
             .inner_margin(egui::Margin::same(tokens::S6 as i8))
             .show(ui, |ui| {
                 ui.label(text::caption(if self.session.attached {
-                    "Could not attach to the local session"
+                    tr!(
+                        "Could not attach to the local session",
+                        "Не удалось подключиться к локальному сеансу"
+                    )
                 } else {
-                    "Nothing open in this tab"
+                    tr!("Nothing open in this tab", "Вкладка пуста")
                 }));
             });
     }
@@ -533,11 +624,17 @@ impl Tab {
             .map(|binary| binary.path.clone())
             .filter(|_| !self.session.attached);
         let bytes_disabled = match &path {
-            None => Some("This session's file is not on this computer"),
+            None => Some(tr!(
+                "This session's file is not on this computer",
+                "Файл этого сеанса отсутствует на компьютере"
+            )),
             Some(path) => match std::fs::metadata(path) {
-                Ok(meta) if meta.len() == 0 => Some("The file is empty"),
+                Ok(meta) if meta.len() == 0 => Some(tr!("The file is empty", "Файл пуст")),
                 Ok(meta) if meta.is_file() => None,
-                _ => Some("The file could not be read"),
+                _ => Some(tr!(
+                    "The file could not be read",
+                    "Не удалось прочитать файл"
+                )),
             },
         };
         let bytes = self
@@ -625,25 +722,42 @@ impl Tab {
                 toolbar,
                 egui::Layout::right_to_left(egui::Align::Center),
                 |ui| {
-                    details = widgets::action_with_hint(ui, labels::DETAILS, None, None).clicked();
+                    details = widgets::action_with_hint(
+                        ui,
+                        labels::localized(labels::DETAILS),
+                        None,
+                        None,
+                    )
+                    .clicked();
                     let response = widgets::action_with_hint(
                         ui,
-                        labels::ANNOTATE,
+                        labels::localized(labels::ANNOTATE),
                         None,
-                        annotating.then_some("The pseudocode is still loading"),
+                        annotating.then_some(tr!(
+                            "The pseudocode is still loading",
+                            "Псевдокод ещё загружается"
+                        )),
                     );
                     edit = response.clicked();
                     if let Some(comment) = comment {
                         response.on_hover_text(text::display_label(comment));
                     }
                     if self.session.id.is_some()
-                        && widgets::action_with_hint(ui, labels::ASK_AGENT, None, None)
-                            .on_hover_text("Copy a prompt about this function")
-                            .clicked()
+                        && widgets::action_with_hint(
+                            ui,
+                            labels::localized(labels::ASK_AGENT),
+                            None,
+                            None,
+                        )
+                        .on_hover_text(tr!(
+                            "Copy a prompt about this function",
+                            "Скопировать вопрос об этой функции"
+                        ))
+                        .clicked()
                         && let Some(prompt) = self.ask_agent_prompt()
                     {
                         ui.ctx().copy_text(prompt);
-                        widgets::flash(ui.ctx(), "Prompt copied");
+                        widgets::flash(ui.ctx(), tr!("Prompt copied", "Запрос скопирован"));
                     }
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         let display = text::display_label(annotated_name.unwrap_or(&name));
@@ -659,10 +773,18 @@ impl Tab {
                         let name = text::display_label(&name);
                         let tip = match (annotated_name.is_some(), raw) {
                             (true, Some(raw)) => {
-                                format!("Rename annotation. Engine name {name} ({raw})")
+                                tr_format!(
+                                    "Rename annotation. Engine name {name} ({raw})",
+                                    "Имя изменено. Исходное имя {name} ({raw})"
+                                )
                             }
-                            (true, None) => format!("Rename annotation. Engine name {name}"),
-                            (false, Some(raw)) => format!("{display}\nSymbol {raw}"),
+                            (true, None) => tr_format!(
+                                "Rename annotation. Engine name {name}",
+                                "Имя изменено. Исходное имя {name}"
+                            ),
+                            (false, Some(raw)) => {
+                                tr_format!("{display}\nSymbol {raw}", "{display}\nСимвол {raw}")
+                            }
                             (false, None) => display.to_owned(),
                         };
                         title.on_hover_text(tip);
@@ -675,14 +797,21 @@ impl Tab {
                 if let Some(revert) = &self.session.annotation_revert
                     && revert.selection == view.selection
                 {
-                    ui.label(text::caption("Agent edit"))
-                        .on_hover_text(format!("Annotation revision {}", revert.revision));
+                    ui.label(text::caption(tr!("Agent edit", "Правка агента")))
+                        .on_hover_text(tr_format!(
+                            "Annotation revision {}",
+                            "Версия аннотации {}",
+                            revert.revision
+                        ));
                     revert_requested = ui
                         .add_enabled(
                             self.can_restore_previous(),
-                            widgets::small_action(labels::RESTORE_PREVIOUS),
+                            widgets::small_action(labels::localized(labels::RESTORE_PREVIOUS)),
                         )
-                        .on_disabled_hover_text("Finish the open annotation first")
+                        .on_disabled_hover_text(tr!(
+                            "Finish the open annotation first",
+                            "Сначала завершите редактирование аннотации"
+                        ))
                         .clicked();
                 }
             });
@@ -716,8 +845,9 @@ fn history_menu(ui: &mut Ui, entries: &[HistoryEntry], count: usize) -> Option<u
     }
     if count > HISTORY_MENU {
         ui.label(
-            text::caption(format!(
+            text::caption(tr_format!(
                 "{} earlier places not listed",
+                "Скрыто предыдущих позиций — {}",
                 count - HISTORY_MENU
             ))
             .color(DARK.text_muted),

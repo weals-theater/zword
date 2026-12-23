@@ -18,12 +18,13 @@ impl ZwordApp {
                 .as_deref()
                 .unwrap_or_else(|| Path::new(self.settings.store.trim()));
             let scope = if store == locate::default_store() {
-                "Shared store"
+                tr!("Shared store", "Общее хранилище")
             } else {
-                "Custom store"
+                tr!("Custom store", "Своя папка")
             };
-            let tip = format!(
+            let tip = tr_format!(
                 "Analysis is shared by clients using this folder.\n{}\nChoose another folder in Settings to keep it separate. A private session only hides the connection.",
+                "Клиенты, использующие эту папку, видят общие результаты анализа.\n{}\nДля раздельного хранения выберите другую папку в настройках. Закрытый сеанс скрывает только подключение.",
                 text::display_label(&store.display().to_string())
             );
             return status_bar::Extra {
@@ -50,8 +51,13 @@ impl ZwordApp {
                     ),
                 )
             }),
-            tabs: (self.tabs.len() > 1)
-                .then(|| format!("{loaded} of {} tabs loaded", self.tabs.len())),
+            tabs: (self.tabs.len() > 1).then(|| {
+                tr_format!(
+                    "{loaded} of {} tabs loaded",
+                    "Загружено вкладок — {loaded} из {}",
+                    self.tabs.len()
+                )
+            }),
         }
     }
 
@@ -133,7 +139,7 @@ impl ZwordApp {
         let open = ui.add_sized(
             [196.0_f32.min(ui.available_width()), 38.0],
             egui::Button::new(
-                RichText::new("Open a binary…")
+                RichText::new(tr!("Open a binary…", "Открыть файл…"))
                     .font(fonts::sans_semibold(14.0))
                     .color(DARK.bg_code),
             )
@@ -143,17 +149,32 @@ impl ZwordApp {
         );
         widgets::focus_ring(ui, &open);
         if open
-            .on_hover_text(format!("Open a binary ({shortcut})"))
+            .on_hover_text(tr_format!(
+                "Open a binary ({shortcut})",
+                "Открыть двоичный файл ({shortcut})"
+            ))
             .clicked()
         {
             self.pick_files();
         }
         ui.add_space(tokens::S2);
-        ui.label(text::ui(format!("Drop files here or press {shortcut}")).color(DARK.text_muted));
+        ui.label(
+            text::ui(tr_format!(
+                "Drop files here or press {shortcut}",
+                "Перетащите файлы сюда или нажмите {shortcut}"
+            ))
+            .color(DARK.text_muted),
+        );
         if let Some(error) = &self.home.activity.last_error {
             ui.add_space(tokens::S5);
             ui.label(text::ui(error).color(DARK.bad));
-            if ui.add(widgets::action("Engine settings…")).clicked() {
+            if ui
+                .add(widgets::action(tr!(
+                    "Engine settings…",
+                    "Настройки движка…"
+                )))
+                .clicked()
+            {
                 self.show_settings = true;
             }
         }
@@ -173,7 +194,7 @@ impl ZwordApp {
         let recent = self.settings.recent.clone();
         if !recent.is_empty() {
             ui.add_space(tokens::S5);
-            section(ui, "Recent");
+            section(ui, tr!("Recent", "Недавние"));
             let mut chosen = None;
             for name in recent.into_iter().take(8) {
                 ui.horizontal(|ui| {
@@ -216,11 +237,14 @@ impl ZwordApp {
         ui.add_space(tokens::S5);
         let mut refresh = false;
         ui.horizontal(|ui| {
-            ui.label(text::header("Active sessions"));
+            ui.label(text::header(tr!("Active sessions", "Активные сеансы")));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 refresh = ui
-                    .add(widgets::small_action("Refresh"))
-                    .on_hover_text("Look for agent sessions again")
+                    .add(widgets::small_action(tr!("Refresh", "Обновить")))
+                    .on_hover_text(tr!(
+                        "Look for agent sessions again",
+                        "Повторить поиск сеансов агентов"
+                    ))
                     .clicked();
             });
         });
@@ -231,8 +255,9 @@ impl ZwordApp {
             let session = ui.add(widgets::action(&label));
             widgets::focus_ring(ui, &session);
             if session
-                .on_hover_text(format!(
+                .on_hover_text(tr_format!(
                     "{}, {}. Click to attach.",
+                    "{}, {}. Нажмите для подключения.",
                     text::counted(entry.clients.len(), "client", "clients"),
                     text::counted(entry.open_binaries.len(), "artifact", "artifacts")
                 ))
@@ -245,9 +270,9 @@ impl ZwordApp {
             self.attach(id);
         } else if self.sessions.is_empty() {
             let label = if self.discovery_error.is_some() {
-                "Sessions unavailable"
+                tr!("Sessions unavailable", "Сеансы недоступны")
             } else {
-                "No active sessions"
+                tr!("No active sessions", "Нет активных сеансов")
             };
             ui.label(text::caption(label))
                 .on_hover_text(self.discovery_error.as_deref().unwrap_or_default());
@@ -509,7 +534,11 @@ fn section(ui: &mut Ui, title: &str) {
 
 /// "Drop to open 3 files".
 pub(super) fn drop_label(files: usize) -> String {
-    format!("Drop to open {}", text::counted(files, "file", "files"))
+    tr_format!(
+        "Drop to open {}",
+        "Отпустите, чтобы открыть {}",
+        text::counted(files, "file", "files")
+    )
 }
 
 /// While files are dragged over the window: dim it, outline it in

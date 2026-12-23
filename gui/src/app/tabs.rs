@@ -148,7 +148,11 @@ impl ZwordApp {
         restore: Option<Workspace>,
     ) -> bool {
         let Some(metadata) = std::fs::metadata(&path).ok().filter(|info| info.is_file()) else {
-            self.error(format!("{} is not a file", path.display()));
+            self.error(tr_format!(
+                "{} is not a file",
+                "Путь {} не указывает на файл",
+                path.display()
+            ));
             return false;
         };
         match self.server_settings() {
@@ -241,10 +245,11 @@ impl ZwordApp {
                 if let Some(binary) = &mut tab.state.binary {
                     binary.loading = false;
                     binary.error = Some(if found {
-                        "The file could not be opened.".into()
+                        tr!("The file could not be opened.", "Не удалось открыть файл.").into()
                     } else {
-                        format!(
+                        tr_format!(
                             "File not found: {}. It was moved or deleted since the tab was saved.",
+                            "Файл {} не найден. После сохранения вкладки его переместили или удалили.",
                             path.display()
                         )
                     });
@@ -321,7 +326,10 @@ impl ZwordApp {
 
     pub(super) fn attach(&mut self, id: String) {
         if !valid_session_id(&id) {
-            self.error("Invalid Zword session ID.");
+            self.error(tr!(
+                "Invalid Zword session ID.",
+                "Некорректный идентификатор сеанса Zword."
+            ));
             return;
         }
         if let Some(index) = self
@@ -495,7 +503,7 @@ impl ZwordApp {
     pub(super) fn tab_label(&self, index: usize) -> String {
         let name = self.tab_name(index);
         if self.tabs[index].session.attached && self.session_file_name(index).is_some() {
-            format!("{name} (session)")
+            tr_format!("{name} (session)", "{name} (сеанс)")
         } else {
             name
         }
@@ -621,7 +629,11 @@ impl ZwordApp {
                 let label = self.tab_name(index);
                 let tooltip = match (&tab.session.id, tab.path()) {
                     (Some(session), _) if tab.session.attached => {
-                        format!("{label}\nFollows agent session {}", &session[..8])
+                        tr_format!(
+                            "{label}\nFollows agent session {}",
+                            "{label}\nСледит за сеансом агента {}",
+                            &session[..8]
+                        )
                     }
                     (_, Some(path)) => path.display().to_string(),
                     _ => label.clone(),
@@ -771,7 +783,7 @@ impl ZwordApp {
 
     pub(super) fn pick_files(&mut self) {
         if let Some(paths) = crate::file_dialog::new()
-            .set_title("Open binaries")
+            .set_title(tr!("Open binaries", "Открыть двоичные файлы"))
             .pick_files()
         {
             self.open_many(paths);

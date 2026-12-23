@@ -63,22 +63,31 @@ impl FlowRequest {
     /// The header's verb.
     fn verb(&self) -> String {
         match &self.question {
-            FlowQuestion::Origin { .. } => "Origin of".into(),
-            FlowQuestion::Uses { .. } => "Uses of".into(),
+            FlowQuestion::Origin { .. } => tr!("Origin of", "Источник").into(),
+            FlowQuestion::Uses { .. } => tr!("Uses of", "Использование").into(),
             FlowQuestion::Callers { arg, .. } if self.leading.is_empty() => {
-                format!("Argument {arg} passed for")
+                tr_format!("Argument {arg} passed for", "Аргумент {arg} для")
             }
-            FlowQuestion::Callers { .. } => "Origin of".into(),
+            FlowQuestion::Callers { .. } => tr!("Origin of", "Источник").into(),
         }
     }
 
     /// What an empty answer says.
     fn empty_line(&self) -> &'static str {
         match &self.question {
-            FlowQuestion::Origin { .. } => "No source in the available analysis.",
-            FlowQuestion::Uses { .. } => "No use in the available analysis of this function.",
+            FlowQuestion::Origin { .. } => tr!(
+                "No source in the available analysis.",
+                "Анализ не выявил источник."
+            ),
+            FlowQuestion::Uses { .. } => tr!(
+                "No use in the available analysis of this function.",
+                "Анализ функции не выявил использования."
+            ),
             FlowQuestion::Callers { .. } => {
-                "No matching direct call in the available analysis. Calls through registers and tables are not listed."
+                tr!(
+                    "No matching direct call in the available analysis. Calls through registers and tables are not listed.",
+                    "Прямых вызовов не обнаружено. Вызовы через регистры и таблицы не показаны."
+                )
             }
         }
     }
@@ -353,7 +362,14 @@ impl Flow {
     ) -> Option<Action> {
         self.follow(binary);
         if binary.is_none() {
-            widgets::empty_state(ui, "Open a binary to trace its values.", None);
+            widgets::empty_state(
+                ui,
+                tr!(
+                    "Open a binary to trace its values.",
+                    "Откройте файл, чтобы проследить движение значений."
+                ),
+                None,
+            );
             return None;
         }
         let ctx = ui.ctx().clone();
@@ -361,7 +377,10 @@ impl Flow {
         let Some(request) = self.request.clone() else {
             widgets::empty_state(
                 ui,
-                "Right-click a variable or parameter in the pseudocode, then pick Where Does This Come From or Where Does It Go.",
+                tr!(
+                    "Right-click a variable or parameter in the pseudocode, then pick Where Does This Come From or Where Does It Go.",
+                    "Щёлкните правой кнопкой мыши по переменной или параметру в псевдокоде и выберите поиск источника или мест использования."
+                ),
                 None,
             );
             return None;
@@ -378,7 +397,9 @@ impl Flow {
                 let mut retry = false;
                 ui.horizontal(|ui| {
                     error_line(ui, &message);
-                    retry = ui.add(widgets::small_action("Retry")).clicked();
+                    retry = ui
+                        .add(widgets::small_action(tr!("Retry", "Повторить")))
+                        .clicked();
                 });
                 if retry {
                     self.parts[part].error = None;
@@ -406,8 +427,11 @@ impl Flow {
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 *clear = ui
-                    .add(widgets::small_action("Clear"))
-                    .on_hover_text("Clear the question and its highlights")
+                    .add(widgets::small_action(tr!("Clear", "Очистить")))
+                    .on_hover_text(tr!(
+                        "Clear the question and its highlights",
+                        "Убрать запрос и подсветку"
+                    ))
                     .clicked();
                 if self.pending.is_some() {
                     ui.spinner();
@@ -446,7 +470,7 @@ impl Flow {
                     ui.label(text::caption(request.verb()));
                     ui.label(text::code(&request.subject).color(DARK.code_text));
                     if let Some(function) = request.function {
-                        ui.label(text::caption("in"));
+                        ui.label(text::caption(tr!("in", "в")));
                         let name = function_name(cx, function, None);
                         ui.add(egui::Label::new(text::code(&name).color(DARK.inferred)).truncate())
                             .on_hover_text(format!("{name}\n{}", text::addr(function)));
@@ -484,23 +508,27 @@ impl Flow {
             .min(40);
         let columns = [
             ListColumn::new(
-                "Kind",
+                tr!("Kind", "Вид"),
                 Col::fixed(
                     measure
                         .caption_widest(ui, kinds.iter().map(String::as_str))
-                        .max(measure.caption(ui, "Kind")),
+                        .max(measure.caption(ui, tr!("Kind", "Вид"))),
                 ),
             ),
             ListColumn::new(
-                "Site",
-                Col::fixed(measure.mono(digits).max(measure.caption(ui, "Site"))),
+                tr!("Site", "Адрес"),
+                Col::fixed(
+                    measure
+                        .mono(digits)
+                        .max(measure.caption(ui, tr!("Site", "Адрес"))),
+                ),
             ),
             ListColumn::new(
-                "Function",
+                tr!("Function", "Функция"),
                 Col::flex(measure.mono(widest_function), measure.mono(10)),
             ),
             ListColumn::new(
-                "Value",
+                tr!("Value", "Значение"),
                 Col::flex(measure.mono(widest_value.max(5)), measure.mono(8)).optional(1),
             ),
         ];
@@ -634,7 +662,11 @@ fn flow_cell(ui: &mut Ui, row: &FlowRow, column: FlowColumn, function: &str, dig
             let describe = row.kind.as_ref().map_or("", FlowKind::describe);
             let hover = match &row.status {
                 Some(status) if *status != Status::Complete => {
-                    format!("{describe}\nThis site's answer is {}", status.label())
+                    tr_format!(
+                        "{describe}\nThis site's answer is {}",
+                        "{describe}\nРезультат по этому адресу · {}",
+                        status.label()
+                    )
                 }
                 _ => describe.to_owned(),
             };
@@ -649,12 +681,14 @@ fn flow_cell(ui: &mut Ui, row: &FlowRow, column: FlowColumn, function: &str, dig
                 cell(
                     ui,
                     text::code(text::addr_col(site, digits)).color(DARK.observed),
-                    Some(&format!(
+                    Some(&tr_format!(
                         "{}: the instruction (observed){}",
+                        "{} — инструкция из файла{}",
                         text::addr(site),
                         if row.marks.len() > 1 {
-                            format!(
+                            tr_format!(
                                 "\nHighlighted with {}",
+                                "\nВыделено вместе с {}",
                                 row.marks
                                     .iter()
                                     .filter(|mark| **mark != site)
@@ -685,8 +719,9 @@ fn flow_cell(ui: &mut Ui, row: &FlowRow, column: FlowColumn, function: &str, dig
                 cell(
                     ui,
                     job,
-                    Some(&format!(
-                        "{function}\nThe function that holds the site (inferred)"
+                    Some(&tr_format!(
+                        "{function}\nThe function that holds the site (inferred)",
+                        "{function}\nПредполагаемая функция, содержащая этот адрес"
                     )),
                 );
             }

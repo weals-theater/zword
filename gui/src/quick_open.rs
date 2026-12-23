@@ -129,9 +129,12 @@ impl Query {
         if let Some(text) = input.strip_prefix("str:") {
             let text = text.trim();
             return match text.len() {
-                0 => Self::Invalid("Enter text after str:."),
+                0 => Self::Invalid(tr!("Enter text after str:.", "Введите текст после str:")),
                 1..=256 => Self::Strings(text.to_owned()),
-                _ => Self::Invalid("String searches allow up to 256 bytes."),
+                _ => Self::Invalid(tr!(
+                    "String searches allow up to 256 bytes.",
+                    "Строка для поиска не должна превышать 256 байт."
+                )),
             };
         }
         if input.is_empty() {
@@ -146,10 +149,16 @@ impl Query {
         if explicit.is_some() || bare_address {
             return u64::from_str_radix(explicit.unwrap_or(input), 16)
                 .map(Self::Address)
-                .unwrap_or(Self::Invalid("Enter a valid hexadecimal address."));
+                .unwrap_or(Self::Invalid(tr!(
+                    "Enter a valid hexadecimal address.",
+                    "Введите корректный шестнадцатеричный адрес."
+                )));
         }
         if input.len() > 512 {
-            return Self::Invalid("Function searches allow up to 512 bytes.");
+            return Self::Invalid(tr!(
+                "Function searches allow up to 512 bytes.",
+                "Имя функции для поиска не должно превышать 512 байт."
+            ));
         }
         Self::Name(input.to_owned())
     }
@@ -205,18 +214,18 @@ enum HitKind {
 impl HitKind {
     fn label(self) -> &'static str {
         match self {
-            HitKind::Function => "Function",
-            HitKind::Index => "Index",
-            HitKind::Inside => "Inside",
-            HitKind::String => "String",
-            HitKind::Bytes => "Bytes",
-            HitKind::Data => "Data",
-            HitKind::Import => "Import",
-            HitKind::Export => "Export",
-            HitKind::Bookmark => "Bookmark",
-            HitKind::Recent => "Recent",
-            HitKind::Tab => "Tab",
-            HitKind::Command => "Command",
+            HitKind::Function => tr!("Function", "Функция"),
+            HitKind::Index => tr!("Index", "Индекс"),
+            HitKind::Inside => tr!("Inside", "Внутри"),
+            HitKind::String => tr!("String", "Строка"),
+            HitKind::Bytes => tr!("Bytes", "Байты"),
+            HitKind::Data => tr!("Data", "Данные"),
+            HitKind::Import => tr!("Import", "Импорт"),
+            HitKind::Export => tr!("Export", "Экспорт"),
+            HitKind::Bookmark => tr!("Bookmark", "Закладка"),
+            HitKind::Recent => tr!("Recent", "Недавние"),
+            HitKind::Tab => tr!("Tab", "Вкладка"),
+            HitKind::Command => tr!("Command", "Команда"),
         }
     }
 
@@ -231,18 +240,33 @@ impl HitKind {
 
     fn describe(self) -> &'static str {
         match self {
-            HitKind::Function => "A function in the loaded list",
-            HitKind::Index => "A function from the engine's wider index",
-            HitKind::Inside => "An instruction inside this function",
-            HitKind::String => "A string in the file",
-            HitKind::Bytes => "Bytes at this address",
-            HitKind::Data => "Data no function holds",
-            HitKind::Import => "An import, at the stub or slot it binds",
-            HitKind::Export => "An export of this file",
-            HitKind::Bookmark => "A bookmark",
-            HitKind::Recent => "A place visited in this tab",
-            HitKind::Tab => "An open tab",
-            HitKind::Command => "A menu command",
+            HitKind::Function => tr!(
+                "A function in the loaded list",
+                "Функция из загруженного списка"
+            ),
+            HitKind::Index => tr!(
+                "A function from the engine's wider index",
+                "Функция из расширенного индекса движка"
+            ),
+            HitKind::Inside => tr!(
+                "An instruction inside this function",
+                "Инструкция внутри функции"
+            ),
+            HitKind::String => tr!("A string in the file", "Строка в файле"),
+            HitKind::Bytes => tr!("Bytes at this address", "Байты по этому адресу"),
+            HitKind::Data => tr!("Data no function holds", "Данные вне функций"),
+            HitKind::Import => tr!(
+                "An import, at the stub or slot it binds",
+                "Импорт по адресу заглушки или связанной ячейки"
+            ),
+            HitKind::Export => tr!("An export of this file", "Экспортируемый символ файла"),
+            HitKind::Bookmark => tr!("A bookmark", "Закладка"),
+            HitKind::Recent => tr!(
+                "A place visited in this tab",
+                "Ранее посещённая позиция в этой вкладке"
+            ),
+            HitKind::Tab => tr!("An open tab", "Открытая вкладка"),
+            HitKind::Command => tr!("A menu command", "Команда меню"),
         }
     }
 
@@ -320,14 +344,25 @@ impl Hit {
             .filter(|offset| *offset > 0);
         let mut tip = title.clone();
         if let Some(offset) = offset {
-            tip = format!("{} is inside {title} (+0x{offset:x})", text::addr(address));
+            tip = tr_format!(
+                "{} is inside {title} (+0x{offset:x})",
+                "{} внутри {title} (+0x{offset:x})",
+                text::addr(address)
+            );
         }
         if let Some(raw) = row.name.as_deref().filter(|raw| *raw != title) {
-            tip.push_str(&format!("\nSymbol {}", text::display_label(raw)));
+            tip.push_str(&tr_format!(
+                "\nSymbol {}",
+                "\nСимвол {}",
+                text::display_label(raw)
+            ));
         }
         tip.push_str(&format!("\n{}", source.describe()));
         if let Some(library) = &row.library {
-            tip.push_str(&format!("\nImported from {library}"));
+            tip.push_str(&tr_format!(
+                "\nImported from {library}",
+                "\nИмпорт из {library}"
+            ));
         }
         tip.push_str(&format!("\n{}", kind.describe()));
         Self {
@@ -353,8 +388,12 @@ impl Hit {
             address: Some(address),
             ..Self::new(
                 HitKind::Bytes,
-                "Read bytes".into(),
-                format!("Read 64 bytes at {}", text::addr(address)),
+                tr!("Read bytes", "Прочитать байты").into(),
+                tr_format!(
+                    "Read 64 bytes at {}",
+                    "Прочитать 64 байта по адресу {}",
+                    text::addr(address)
+                ),
                 Some(QuickOpenAction::Bytes {
                     address,
                     length: 64,
@@ -379,7 +418,11 @@ impl Hit {
         let title = text::display_label(&title);
         let tip = match row.address {
             Some(_) => title.clone(),
-            None => "There is no mapped address for this string.".into(),
+            None => tr!(
+                "There is no mapped address for this string.",
+                "У этой строки нет адреса в памяти."
+            )
+            .into(),
         };
         let target = row.address.map(|address| QuickOpenAction::Bytes {
             address,
@@ -423,10 +466,18 @@ impl Hit {
         };
         let mut tip = text::display_label(&symbol.name);
         if symbol.raw != symbol.name {
-            tip.push_str(&format!("\nSymbol {}", text::display_label(&symbol.raw)));
+            tip.push_str(&tr_format!(
+                "\nSymbol {}",
+                "\nСимвол {}",
+                text::display_label(&symbol.raw)
+            ));
         }
         if let Some(library) = &symbol.library {
-            tip.push_str(&format!("\nFrom {}", text::display_label(library)));
+            tip.push_str(&tr_format!(
+                "\nFrom {}",
+                "\nИз {}",
+                text::display_label(library)
+            ));
         }
         tip.push_str(&format!("\n{}", kind.describe()));
         let mut hit = Self::place(kind, symbol.name.clone(), symbol.address, functions, tip);
@@ -450,7 +501,11 @@ impl Hit {
             tip.push_str(&format!("\n{}", text::display_label(note)));
         }
         if let Some(by) = &bookmark.by {
-            tip.push_str(&format!("\nBy {}", text::display_label(by)));
+            tip.push_str(&tr_format!(
+                "\nBy {}",
+                "\nАвтор — {}",
+                text::display_label(by)
+            ));
         }
         Self::place(HitKind::Bookmark, title, bookmark.address, functions, tip)
     }
@@ -479,9 +534,9 @@ impl Hit {
 
     fn tab(tab: &TabEntry) -> Self {
         let tip = if tab.active {
-            format!("{}\nThis tab", tab.label)
+            tr_format!("{}\nThis tab", "{}\nТекущая вкладка", tab.label)
         } else {
-            format!("Show the tab {}", tab.label)
+            tr_format!("Show the tab {}", "Показать вкладку «{}»", tab.label)
         };
         Self {
             ui: true,
@@ -498,7 +553,12 @@ impl Hit {
         let tip = if command.enabled {
             format!("{} > {}", command.menu, command.label)
         } else {
-            format!("{} > {}\nNot available now", command.menu, command.label)
+            tr_format!(
+                "{} > {}\nNot available now",
+                "{} > {}\nСейчас недоступно",
+                command.menu,
+                command.label
+            )
         };
         let target = command
             .enabled
@@ -739,10 +799,16 @@ impl Sources {
         if let Some(address) = pseudocode::follow_target(name, None) {
             return Some((address, HitKind::Function));
         }
+        // Match Cyrillic names just like the Quick Open suggestions. Keep
+        // exact matches above first, and avoid allocations for ASCII names.
+        let folded = (!name.is_ascii()).then(|| name.to_lowercase());
         functions()
             .chain(symbols())
             .chain(bookmarks())
-            .find(|(candidate, ..)| candidate.eq_ignore_ascii_case(name))
+            .find(|(candidate, ..)| match &folded {
+                Some(lower) => !candidate.is_ascii() && candidate.to_lowercase() == *lower,
+                None => candidate.eq_ignore_ascii_case(name),
+            })
             .map(|(_, address, kind)| (address, kind))
     }
 
@@ -756,7 +822,11 @@ impl Sources {
                 Err(()) => return Resolution::Pending,
                 Ok(None) => {
                     return Resolution::Err(
-                        "This file has no segment table to map a file offset.".into(),
+                        tr!(
+                            "This file has no segment table to map a file offset.",
+                            "В файле нет таблицы сегментов для сопоставления смещений."
+                        )
+                        .into(),
                     );
                 }
                 Ok(Some(segments)) => match segments.address_of_offset(offset) {
@@ -771,14 +841,18 @@ impl Sources {
                         Some(address) => (address, HitKind::Data),
                         None if self.loading() => return Resolution::Pending,
                         None => {
-                            return Resolution::Err(format!(
-                                "Nothing is named \u{201c}{name}\u{201d}: no function, import, export or bookmark."
+                            return Resolution::Err(tr_format!(
+                                "Nothing is named \u{201c}{name}\u{201d}: no function, import, export or bookmark.",
+                                "Имя «{name}» не найдено среди функций, импортов, экспортов и закладок."
                             ));
                         }
                     },
                 };
                 let Some(address) = target::displace(base, delta) else {
-                    return Resolution::Err(format!("{name}{delta:+#x} is below address 0."));
+                    return Resolution::Err(tr_format!(
+                        "{name}{delta:+#x} is below address 0.",
+                        "Адрес {name}{delta:+#x} меньше нуля."
+                    ));
                 };
                 let named = (hex != Some(base) || kind != HitKind::Data).then(|| {
                     let shown = match delta {
@@ -1046,7 +1120,11 @@ impl QuickOpen {
         }
         self.queued_at = None;
         let Some(client) = worker.client() else {
-            self.remote = Some(Err("The analysis server is unavailable.".into()));
+            self.remote = Some(Err(tr!(
+                "The analysis server is unavailable.",
+                "Сервер анализа недоступен."
+            )
+            .into()));
             return;
         };
         let binary_id = binary_id.clone();
@@ -1066,7 +1144,12 @@ impl QuickOpen {
                 ctx.request_repaint();
             }) {
             Ok(_) => self.in_flight = Some(active),
-            Err(error) => self.remote = Some(Err(format!("Could not start search: {error}"))),
+            Err(error) => {
+                self.remote = Some(Err(tr_format!(
+                    "Could not start search: {error}",
+                    "Не удалось запустить поиск. {error}"
+                )))
+            }
         }
     }
 
@@ -1082,8 +1165,14 @@ impl QuickOpen {
 
     fn hint(&self) -> &'static str {
         match self.mode {
-            Mode::GoTo => "Address, name, name+0x10, or off and a file offset",
-            Mode::Open => "Name, 0x address, str:text, or > for commands",
+            Mode::GoTo => tr!(
+                "Address, name, name+0x10, or off and a file offset",
+                "Адрес, имя, имя+0x10 или off и смещение в файле"
+            ),
+            Mode::Open => tr!(
+                "Name, 0x address, str:text, or > for commands",
+                "Имя, адрес 0x, str:текст или > для команд"
+            ),
         }
     }
 
@@ -1296,32 +1385,48 @@ impl QuickOpen {
             return;
         }
         if self.binary_id.is_none() && empty && !matches!(self.query, Query::Commands(_)) {
-            muted(ui, "Open a binary to search.");
+            muted(
+                ui,
+                tr!("Open a binary to search.", "Для поиска откройте файл."),
+            );
             return;
         }
         if self.enter_waiting {
-            muted(ui, "Checking the address against the segments…");
+            muted(
+                ui,
+                tr!(
+                    "Checking the address against the segments…",
+                    "Проверка адреса по сегментам…"
+                ),
+            );
             return;
         }
         match &self.query {
-            Query::Commands(_) if empty => muted(ui, "No matching commands."),
+            Query::Commands(_) if empty => {
+                muted(ui, tr!("No matching commands.", "Подходящих команд нет."))
+            }
             Query::Commands(_) => {}
             Query::Empty if empty => muted(
                 ui,
                 match self.mode {
-                    Mode::GoTo => target::EMPTY,
-                    Mode::Open => "No recent places or bookmarks.",
+                    Mode::GoTo => target::empty_prompt(),
+                    Mode::Open => tr!(
+                        "No recent places or bookmarks.",
+                        "Нет недавних переходов и закладок."
+                    ),
                 },
             ),
             Query::GoTo(_) if empty => match &self.resolution {
-                Some(Resolution::Pending) | None => muted(ui, "Reading the segments…"),
+                Some(Resolution::Pending) | None => {
+                    muted(ui, tr!("Reading the segments…", "Чтение сегментов…"))
+                }
                 Some(Resolution::Err(message)) => muted(ui, message),
                 Some(Resolution::Ok(_)) => {}
             },
             _ if self.queued_at.is_some()
                 || self.in_flight == Some(self.revision.load(Ordering::Relaxed)) =>
             {
-                muted(ui, "Searching…");
+                muted(ui, tr!("Searching…", "Поиск…"));
             }
             _ => match &self.remote {
                 Some(Err(message)) if !matches!(self.query, Query::GoTo(_)) => bad(ui, message),
@@ -1329,9 +1434,18 @@ impl QuickOpen {
                     let notice = result.notice.as_deref().unwrap_or_default();
                     muted(ui, &with_notes(notice, self.sources.notes()));
                 }
-                _ if empty => muted(ui, &with_notes("No matches.", self.sources.notes())),
+                _ if empty => muted(
+                    ui,
+                    &with_notes(tr!("No matches.", "Совпадений нет."), self.sources.notes()),
+                ),
                 _ if matches!(self.query, Query::Name(_)) && self.sources.loading() => {
-                    muted(ui, "Reading imports, exports and bookmarks…");
+                    muted(
+                        ui,
+                        tr!(
+                            "Reading imports, exports and bookmarks…",
+                            "Чтение импортов, экспортов и закладок…"
+                        ),
+                    );
                 }
                 _ if !self.sources.notes().is_empty() => {
                     muted(ui, &with_notes("", self.sources.notes()));
@@ -1571,7 +1685,11 @@ fn name_job(
         job.append(&format!("+0x{offset:x}"), 0.0, format(DARK.text_muted));
     }
     if let Some(checked) = hit.checked {
-        let state = if checked { "On" } else { "Off" };
+        let state = if checked {
+            tr!("On", "Вкл.")
+        } else {
+            tr!("Off", "Выкл.")
+        };
         let format = TextFormat {
             font_id: fonts::caption(),
             ..format(DARK.text_muted)
@@ -1740,6 +1858,49 @@ mod tests {
             Query::parse("str:  main ", Mode::Open),
             Query::Strings("main".into())
         );
+    }
+
+    #[test]
+    fn cyrillic_names_and_commands_match_without_splitting_utf8() {
+        let functions = [
+            function(0x1000, "one", Some("Расчёт")),
+            function(0x2000, "two", Some("расчёт")),
+        ];
+        let sources = Sources::default();
+        assert_eq!(
+            sources.lookup("РАСЧЁТ", &places(&functions)),
+            Some((0x1000, HitKind::Function))
+        );
+        assert_eq!(
+            sources.lookup("расчёт", &places(&functions)),
+            Some((0x2000, HitKind::Function))
+        );
+        assert_eq!(local(&functions, "РАСЧЁТ").len(), 2);
+        let mut palette = QuickOpen::default();
+        palette.set_palette(
+            vec![PaletteCommand {
+                command: Command::Open,
+                label: "Открыть…".into(),
+                menu: "Файл".into(),
+                keys: None,
+                enabled: true,
+                checked: None,
+            }],
+            vec![],
+        );
+        palette.open_commands();
+        let hits = local_hits(
+            &[],
+            &Query::parse(">ОТКР", Mode::Open),
+            &palette.sources,
+            None,
+        );
+        assert_eq!(
+            hits[0].target,
+            Some(QuickOpenAction::Command(Command::Open))
+        );
+        let term = match_range(&hits[0].title, "КР").unwrap();
+        assert_eq!(&hits[0].title[term], "кр");
     }
 
     #[test]

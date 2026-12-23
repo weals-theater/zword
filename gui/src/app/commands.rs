@@ -33,7 +33,12 @@ impl ZwordApp {
                     let own = self.own_tab(&entry.session_id);
                     let label = match own {
                         Some(tab) => {
-                            format!("{} (this window: {})", session_label(entry), tab.label())
+                            tr_format!(
+                                "{} (this window: {})",
+                                "{} (в этом окне, вкладка «{}»)",
+                                session_label(entry),
+                                tab.label()
+                            )
                         }
                         None => session_label(entry),
                     };
@@ -286,7 +291,7 @@ fn key_event(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
 
 /// "Zoom 125%".
 pub(crate) fn zoom_label(zoom: f32) -> String {
-    format!("Zoom {:.0}%", zoom * 100.0)
+    tr_format!("Zoom {:.0}%", "Масштаб {:.0} %", zoom * 100.0)
 }
 
 /// View > Functions Sidebar or Inspector: a pane the user folded to its

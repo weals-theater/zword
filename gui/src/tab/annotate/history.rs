@@ -32,16 +32,16 @@ impl Direction {
     /// The verb for notices: "Undo", "Redo".
     pub(super) fn verb(self) -> &'static str {
         match self {
-            Direction::Undo => "Undo",
-            Direction::Redo => "Redo",
+            Direction::Undo => tr!("Undo", "Отменить"),
+            Direction::Redo => tr!("Redo", "Повторить"),
         }
     }
 
     /// The notice after the change was taken back or made again.
     pub(super) fn done(self) -> &'static str {
         match self {
-            Direction::Undo => "Undone",
-            Direction::Redo => "Redone",
+            Direction::Undo => tr!("Undone", "Отменено"),
+            Direction::Redo => tr!("Redone", "Повторено"),
         }
     }
 }

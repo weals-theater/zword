@@ -65,7 +65,8 @@ pub fn show_with(
     if state.filtered.is_empty() {
         if !binary.functions.is_empty() {
             let message = empty_message(state);
-            if widgets::empty_state(ui, &message, Some("Clear Filter")) {
+            if widgets::empty_state(ui, &message, Some(tr!("Clear Filter", "Сбросить фильтр")))
+            {
                 state.clear_filter();
             }
         } else {
@@ -95,9 +96,8 @@ fn bounded_search_note(state: &AppState) -> Option<String> {
         .as_ref()
         .filter(|names| names.is_bounded())
         .map(|_| {
-            format!(
-                "{} The engine searched decoded C++ names only up to its bound, so no match \
-                 is not evidence of none. Try the mangled name or a part of it.",
+            tr_format!("{} The engine searched decoded C++ names only up to its bound, so no match \
+                 is not evidence of none. Try the mangled name or a part of it.", "{} Достигнут предел поиска по расшифрованным именам C++. Совпадения могли остаться за его пределами. Попробуйте исходное имя или его часть.",
                 text::WARN_GLYPH
             )
         })
@@ -106,13 +106,17 @@ fn bounded_search_note(state: &AppState) -> Option<String> {
 /// The line in a list with no functions: still listing, or none.
 fn empty_list_line(binary: &BinaryState) -> String {
     if binary.loading {
-        format!("Listing functions{}", text::ELLIPSIS)
+        tr_format!("Listing functions{}", "Загрузка функций{}", text::ELLIPSIS)
     } else if binary.error.is_some() {
-        "Function list unavailable".to_owned()
+        tr!("Function list unavailable", "Список функций недоступен").to_owned()
     } else if binary.list_status != Status::Complete {
-        "No functions in the available index".to_owned()
+        tr!(
+            "No functions in the available index",
+            "В доступном индексе нет функций"
+        )
+        .to_owned()
     } else {
-        "No functions".to_owned()
+        tr!("No functions", "Нет функций").to_owned()
     }
 }
 
@@ -124,13 +128,21 @@ fn empty_message(state: &AppState) -> String {
     let filter = state.filter.trim();
     let mut result = match state.filter_mode {
         FilterMode::Substring | FilterMode::Regex => {
-            format!("No functions match \u{201c}{filter}\u{201d}")
+            tr_format!(
+                "No functions match \u{201c}{filter}\u{201d}",
+                "Нет функций по запросу «{filter}»"
+            )
         }
         mode if filter.is_empty() => {
-            format!("No {} functions", mode.label().to_lowercase())
+            tr_format!(
+                "No {} functions",
+                "Нет функций с фильтром «{}»",
+                mode.label().to_lowercase()
+            )
         }
-        mode => format!(
+        mode => tr_format!(
             "No {} functions match \u{201c}{filter}\u{201d}",
+            "Нет функций по запросу «{filter}» с фильтром «{}»",
             mode.label().to_lowercase()
         ),
     };
@@ -140,10 +152,13 @@ fn empty_message(state: &AppState) -> String {
             || b.list_status != Status::Complete
             || b.total.is_some_and(|n| n > b.functions.len())
     }) {
-        result.push_str(" in the available index");
+        result.push_str(tr!(" in the available index", " в доступном индексе"));
     }
     if state.filter_mode == FilterMode::Partial {
-        result.push_str(". Only functions with a known status are included.");
+        result.push_str(tr!(
+            ". Only functions with a known status are included.",
+            ". Учтены только функции с известным статусом."
+        ));
     }
     result
 }
@@ -168,20 +183,21 @@ pub fn index_tip(binary: &BinaryState) -> String {
     let mut lines = Vec::new();
     match binary.index_status() {
         Status::Partial => {
-            lines.push("The index is incomplete. Some functions may be missing.".to_owned());
+            lines.push(tr!("The index is incomplete. Some functions may be missing.", "Индекс неполный. Некоторые функции могут отсутствовать.").to_owned());
         }
         Status::Unsupported => lines.push(
-            "The engine cannot index this file's functions. The names it read are listed; \
-             functions were not discovered."
+            tr!("The engine cannot index this file's functions. The names it read are listed; \
+             functions were not discovered.", "Движок не поддерживает индексацию функций этого файла. Показаны прочитанные имена, поиск функций не выполнялся.")
                 .to_owned(),
         ),
-        Status::Failed => lines.push("The index could not be built.".to_owned()),
+        Status::Failed => lines.push(tr!("The index could not be built.", "Не удалось построить индекс.").to_owned()),
         _ => {}
     }
     let stated = lines.len();
     if let Some(bytes) = binary.unexplored_bytes.filter(|n| *n > 0) {
-        lines.push(format!(
+        lines.push(tr_format!(
             "Unexplored executable bytes · {}",
+            "Неизученные байты кода · {}",
             text::grouped(bytes)
         ));
     }
@@ -210,24 +226,52 @@ pub fn index_tip(binary: &BinaryState) -> String {
         .as_ref()
         .is_some_and(|details| details.is_bounded())
     {
-        lines.push("C++ name details were decoded only up to the engine's bound.".into());
+        lines.push(
+            tr!(
+                "C++ name details were decoded only up to the engine's bound.",
+                "Достигнут предел расшифровки имён C++."
+            )
+            .into(),
+        );
     }
     if !binary.not_read.is_empty() {
-        lines.push(format!(
+        lines.push(tr_format!(
             "Unread tables include {}.",
+            "Среди непрочитанных таблиц — {}.",
             tooltip_items(&binary.not_read)
         ));
         more += binary.not_read.len().saturating_sub(4);
     }
     if more > 0 {
-        lines.push(format!("+{more} more — see Details"));
+        lines.push(tr_format!(
+            "+{more} more — see Details",
+            "Ещё {more} — см. «Подробности»"
+        ));
     } else if cut {
-        lines.push("See Details for each warning in full.".into());
+        lines.push(
+            tr!(
+                "See Details for each warning in full.",
+                "Полный текст предупреждений см. в разделе «Подробности»."
+            )
+            .into(),
+        );
     }
     if lines.is_empty() {
-        lines.push("The engine provided no further detail about the index.".into());
+        lines.push(
+            tr!(
+                "The engine provided no further detail about the index.",
+                "Движок не сообщил других сведений об индексе."
+            )
+            .into(),
+        );
     } else if lines.len() == stated && binary.index_status() == &Status::Partial {
-        lines.push("The engine reported no specific cause.".into());
+        lines.push(
+            tr!(
+                "The engine reported no specific cause.",
+                "Движок не уточнил причину."
+            )
+            .into(),
+        );
     }
     lines.join("\n")
 }
@@ -249,7 +293,7 @@ pub fn index_details(ui: &mut Ui, binary: &BinaryState) {
         return;
     }
     ui.horizontal(|ui| {
-        widgets::subheader(ui, "Index");
+        widgets::subheader(ui, tr!("Index", "Индекс"));
         let mut label = text::sentence_case(status.label());
         if theme::status_warns(status) {
             label = format!("{} {label}", text::WARN_GLYPH);
@@ -264,8 +308,9 @@ pub fn index_details(ui: &mut Ui, binary: &BinaryState) {
         }
     });
     if binary.index.status != Status::Missing && binary.index.status != binary.list_status {
-        ui.label(text::caption(format!(
+        ui.label(text::caption(tr_format!(
             "The function list answer is {}; the index behind it is {}.",
+            "Статус списка функций — {}, статус исходного индекса — {}.",
             binary.list_status.label(),
             binary.index.status.label()
         )));
@@ -292,7 +337,11 @@ pub fn index_details(ui: &mut Ui, binary: &BinaryState) {
         let state = details.state.replace('_', " ");
         wrapped(
             ui,
-            format!("{} C++ name details · {state}", text::WARN_GLYPH),
+            tr_format!(
+                "{} C++ name details · {state}",
+                "{} Имена C++ · {state}",
+                text::WARN_GLYPH
+            ),
             DARK.warn,
         );
         if let Some(note) = &details.note
@@ -304,7 +353,11 @@ pub fn index_details(ui: &mut Ui, binary: &BinaryState) {
     if !binary.not_read.is_empty() {
         wrapped(
             ui,
-            format!("Tables not read · {}", binary.not_read.join("; ")),
+            tr_format!(
+                "Tables not read · {}",
+                "Не прочитаны таблицы · {}",
+                binary.not_read.join("; ")
+            ),
             DARK.text_muted,
         );
     }
@@ -314,7 +367,7 @@ pub fn index_details(ui: &mut Ui, binary: &BinaryState) {
 /// a rule in `focus` while the list has the keyboard.
 fn header(ui: &mut Ui, state: &mut AppState, focused: bool) {
     let Some(binary) = state.binary.as_ref() else {
-        widgets::pane_header_with(ui, "Functions", "", focused, |_| {});
+        widgets::pane_header_with(ui, tr!("Functions", "Функции"), "", focused, |_| {});
         return;
     };
     let loaded = binary.functions.len();
@@ -322,15 +375,20 @@ fn header(ui: &mut Ui, state: &mut AppState, focused: bool) {
         // Nothing was listed: the list says so, the header stays quiet.
         String::new()
     } else if state.filter_active() {
-        format!(
+        tr_format!(
             "{} of {} shown",
+            "Показано {} из {}",
             text::grouped(state.filtered.len() as u64),
             text::grouped(loaded as u64)
         )
     } else {
         match binary.total.filter(|&total| total > loaded) {
             Some(total) if binary.loading => {
-                format!("{} loaded", text::progress(loaded, Some(total)))
+                tr_format!(
+                    "{} loaded",
+                    "Загружено {}",
+                    text::progress(loaded, Some(total))
+                )
             }
             Some(total) => text::progress(loaded, Some(total)),
             None => text::counted(loaded, "function", "functions"),
@@ -345,34 +403,39 @@ fn header(ui: &mut Ui, state: &mut AppState, focused: bool) {
         || (matches!(status, Status::Missing | Status::Complete) && !restored);
     let meta = if show_count { &meta } else { "" };
     let mut details = false;
-    let (_, clear) = widgets::pane_header_with(ui, "Functions", meta, focused, |ui| {
-        let mut clear = false;
-        if restored {
-            clear = badge(ui, "Filtered")
-                .on_hover_text("A saved filter hides some functions. Click to show them all.")
-                .clicked();
-        }
-        if !matches!(status, Status::Missing | Status::Complete) {
-            let mut label = text::sentence_case(&format!("{} index", status.label()));
-            if theme::status_warns(&status) {
-                label = format!("{} {label}", text::WARN_GLYPH);
+    let (_, clear) =
+        widgets::pane_header_with(ui, tr!("Functions", "Функции"), meta, focused, |ui| {
+            let mut clear = false;
+            if restored {
+                clear = badge(ui, tr!("Filtered", "Фильтр"))
+                    .on_hover_text(tr!(
+                        "A saved filter hides some functions. Click to show them all.",
+                        "Сохранённый фильтр скрывает часть функций. Нажмите, чтобы показать все."
+                    ))
+                    .clicked();
             }
-            // The badge opens Details, where every warning is whole.
-            let badge = ui
-                .add(
-                    egui::Label::new(text::caption(label).color(theme::status_color(&status)))
-                        .sense(Sense::click()),
-                )
-                .on_hover_ui(|ui| {
-                    ui.label(text::ui(index_tip(binary)));
-                });
-            details = badge.clicked();
-        }
-        if loading {
-            ui.spinner();
-        }
-        clear
-    });
+            if !matches!(status, Status::Missing | Status::Complete) {
+                let mut label =
+                    text::sentence_case(&tr_format!("{} index", "Индекс · {}", status.label()));
+                if theme::status_warns(&status) {
+                    label = format!("{} {label}", text::WARN_GLYPH);
+                }
+                // The badge opens Details, where every warning is whole.
+                let badge = ui
+                    .add(
+                        egui::Label::new(text::caption(label).color(theme::status_color(&status)))
+                            .sense(Sense::click()),
+                    )
+                    .on_hover_ui(|ui| {
+                        ui.label(text::ui(index_tip(binary)));
+                    });
+                details = badge.clicked();
+            }
+            if loading {
+                ui.spinner();
+            }
+            clear
+        });
     if clear {
         state.clear_filter();
     }
@@ -422,9 +485,9 @@ fn filter_row(
         let hint = format!(
             "{} ({})",
             if mode == FilterMode::Regex {
-                "Regex"
+                tr!("Regex", "Рег. выражение")
             } else {
-                "Filter"
+                tr!("Filter", "Фильтр")
             },
             text::key_hint(crate::shortcuts::FIND)
         );
@@ -432,7 +495,9 @@ fn filter_row(
         // (a field that overshoots would widen the panel every frame).
         let edit = ui
             .with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if state.filter_active() && widgets::icon_button(ui, "×", "Clear Filter").clicked()
+                if state.filter_active()
+                    && widgets::icon_button(ui, "×", tr!("Clear Filter", "Сбросить фильтр"))
+                        .clicked()
                 {
                     state.clear_filter();
                 }
@@ -562,8 +627,8 @@ fn column_widths(ui: &Ui, binary: &BinaryState, digits: usize) -> ([f32; 6], f32
             &code,
             &text::grouped(largest.unwrap_or(0)),
         ),
-        fit(ListColumn::Status, &caption, "Complete"),
-        fit(ListColumn::By, &caption, "Agent"),
+        fit(ListColumn::Status, &caption, tr!("Complete", "Полностью")),
+        fit(ListColumn::By, &caption, tr!("Agent", "Агент")),
         fit(ListColumn::Flags, &caption, "TI~"),
     ];
     let name_min = text_width(ui, code, &"0".repeat(NAME_MIN_CHARS)) + pad;
@@ -653,14 +718,13 @@ fn table(ui: &mut Ui, state: &mut AppState, scroll: bool, action: &mut Option<Li
                     );
                     match column {
                         ListColumn::Flags => {
-                            response.on_hover_text("T thunk · I import name · ~ inferred start");
+                            response.on_hover_text(tr!("T thunk · I import name · ~ inferred start", "T — переходник · I — имя импорта · ~ — предполагаемое начало"));
                         }
                         ListColumn::Status => {
-                            response.on_hover_text("Pseudocode or stored sweep status. Blank means no status is available.");
+                            response.on_hover_text(tr!("Pseudocode or stored sweep status. Blank means no status is available.", "Статус псевдокода или сохранённого анализа. Пустая ячейка означает, что статус неизвестен."));
                         }
                         ListColumn::Name if !hidden.is_empty() => {
-                            response.on_hover_text(format!(
-                                "Widen the list to show {}",
+                            response.on_hover_text(tr_format!("Widen the list to show {}", "Расширьте список, чтобы увидеть {}",
                                 hidden.join(", ")
                             ));
                         }
@@ -711,16 +775,26 @@ fn item_action(action: ItemAction, target: ItemTarget) -> ListAction {
 
 fn address_cell(ui: &mut Ui, binary: &BinaryState, f: &FunctionRow, digits: usize) {
     let (color, provenance) = if f.start_is_observed() {
-        (DARK.observed, "Observed start")
+        (
+            DARK.observed,
+            tr!("Observed start", "Начало задано в файле"),
+        )
     } else {
-        (DARK.inferred, "Inferred start")
+        (
+            DARK.inferred,
+            tr!("Inferred start", "Предполагаемое начало"),
+        )
     };
     let mut tip = format!("{} · {provenance}", text::addr(f.address));
     if let Some(confidence) = &f.confidence {
         tip.push_str(&format!(" ({})", confidence.replace('_', " ")));
     }
     if !f.evidence.is_empty() {
-        tip.push_str(&format!("\nEvidence: {}", tooltip_items(&f.evidence)));
+        tip.push_str(&tr_format!(
+            "\nEvidence: {}",
+            "\nОснование — {}",
+            tooltip_items(&f.evidence)
+        ));
     }
     if let Some(status) = binary.function_status(f.address) {
         tip.push('\n');
@@ -750,18 +824,29 @@ fn name_cell(ui: &mut Ui, binary: &BinaryState, index: usize) {
     let source = binary.name_source(index);
     let mut tip = shown.to_string();
     if let Some(raw) = f.name.as_deref().filter(|raw| *raw != shown) {
-        tip.push_str(&format!("\nSymbol {}", text::display_label(raw)));
+        tip.push_str(&tr_format!(
+            "\nSymbol {}",
+            "\nСимвол {}",
+            text::display_label(raw)
+        ));
     }
     // Our own full demangling, when the shown name is the engine's
     // shorter one: the parameter types tell overloads apart.
     if let Some(full) = f.local_demangled.as_deref().filter(|full| *full != shown) {
-        tip.push_str(&format!("\nSignature {}", text::display_label(full)));
+        tip.push_str(&tr_format!(
+            "\nSignature {}",
+            "\nСигнатура {}",
+            text::display_label(full)
+        ));
     }
     if binary.name_answer(shown).is_none()
         && f.name.is_some()
         && shown != f.name.as_deref().unwrap_or_default()
     {
-        tip.push_str("\nPseudocode may print the symbol or a decoded spelling; filter by either");
+        tip.push_str(tr!(
+            "\nPseudocode may print the symbol or a decoded spelling; filter by either",
+            "\nВ псевдокоде встречаются исходное и расшифрованное имена. Для поиска подойдут оба."
+        ));
     }
     tip.push('\n');
     tip.push_str(source.describe());
@@ -772,16 +857,24 @@ fn name_cell(ui: &mut Ui, binary: &BinaryState, index: usize) {
         tip.push_str(&format!(" ({by})"));
     }
     if !f.named_by.is_empty() {
-        tip.push_str(&format!("\nNamed by {}", tooltip_items(&f.named_by)));
+        tip.push_str(&tr_format!(
+            "\nNamed by {}",
+            "\nИмя задано — {}",
+            tooltip_items(&f.named_by)
+        ));
     }
     if let Some(source) = &f.name_inferred_from {
-        tip.push_str(&format!(
+        tip.push_str(&tr_format!(
             "\nName inferred from {}",
+            "\nИмя определено по {}",
             source.replace('_', " ")
         ));
     }
     if let Some(library) = &f.library {
-        tip.push_str(&format!("\nImported from {library}"));
+        tip.push_str(&tr_format!(
+            "\nImported from {library}",
+            "\nИмпорт из {library}"
+        ));
     }
     widgets::cell(ui, text::code(shown).color(name_color(source))).on_hover_text(tip);
 }
@@ -792,11 +885,20 @@ fn size_cell(ui: &mut Ui, f: &FunctionRow) {
     };
     let declared = f.extent.as_deref() == Some("declared");
     let (color, extent) = if declared {
-        (DARK.text, "declared by the file")
+        (DARK.text, tr!("declared by the file", "задано в файле"))
     } else if f.extent.as_deref() == Some("next_start") {
-        (DARK.text_muted, "inferred to the next start")
+        (
+            DARK.text_muted,
+            tr!(
+                "inferred to the next start",
+                "предположительно до начала следующей функции"
+            ),
+        )
     } else {
-        (DARK.text_muted, "reported extent")
+        (
+            DARK.text_muted,
+            tr!("reported extent", "указанный диапазон"),
+        )
     };
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         widgets::cell(ui, text::code(text::grouped(size)).color(color)).on_hover_text(format!(
@@ -808,9 +910,13 @@ fn size_cell(ui: &mut Ui, f: &FunctionRow) {
 
 fn status_tip(binary: &BinaryState, address: u64, status: &Status) -> String {
     if binary.decompiled.contains_key(&address) {
-        format!("Pseudocode {}", status.label())
+        tr_format!("Pseudocode {}", "Псевдокод · {}", status.label())
     } else {
-        format!("Stored sweep result · {}", status.label())
+        tr_format!(
+            "Stored sweep result · {}",
+            "Сохранённый анализ · {}",
+            status.label()
+        )
     }
 }
 
@@ -836,7 +942,10 @@ fn by_cell(ui: &mut Ui, binary: &BinaryState, index: usize) {
     let mut tip = source.describe().to_string();
     match author {
         Some(by) => tip.push_str(&format!(" ({by})")),
-        None => tip.push_str("; the author is not known yet"),
+        None => tip.push_str(tr!(
+            "; the author is not known yet",
+            ", автор пока неизвестен"
+        )),
     }
     let (label, color) = by_label(source, author);
     widgets::cell(ui, text::caption(label).color(color)).on_hover_text(tip);
@@ -861,13 +970,31 @@ pub fn by_label(source: NameSource, author: Option<&str>) -> (&str, egui::Color3
 pub fn flags(f: &FunctionRow) -> Vec<(char, &'static str)> {
     let mut out = Vec::new();
     if f.is_thunk() {
-        out.push(('T', "Thunk: jumps through an import"));
+        out.push((
+            'T',
+            tr!(
+                "Thunk: jumps through an import",
+                "Переходник перенаправляет вызов на импортированную функцию"
+            ),
+        ));
     }
     if f.is_import() {
-        out.push(('I', "Import: the name comes from an import table"));
+        out.push((
+            'I',
+            tr!(
+                "Import: the name comes from an import table",
+                "Имя из таблицы импорта"
+            ),
+        ));
     }
     if !f.start_is_observed() {
-        out.push(('~', "Inferred start: no table of the file lists it"));
+        out.push((
+            '~',
+            tr!(
+                "Inferred start: no table of the file lists it",
+                "Начало определено косвенно, в таблицах файла его нет"
+            ),
+        ));
     }
     out
 }

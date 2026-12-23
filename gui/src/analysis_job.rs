@@ -43,13 +43,19 @@ pub struct Progress {
 
 impl Progress {
     fn parse(reply: &Value, binary_id: &str, sweep_id: Option<&str>) -> Result<Self, String> {
-        let id = reply["sweep_id"].as_str().ok_or("Missing sweep ID.")?;
+        let id = reply["sweep_id"]
+            .as_str()
+            .ok_or(tr!("Missing sweep ID.", "Нет идентификатора анализа."))?;
         if reply["binary_id"].as_str() != Some(binary_id)
             || sweep_id.is_some_and(|expected| expected != id)
             || id.len() != 64
             || !id.bytes().all(|byte| byte.is_ascii_hexdigit())
         {
-            return Err("Received status for a different analysis.".into());
+            return Err(tr!(
+                "Received status for a different analysis.",
+                "Получен статус другого анализа."
+            )
+            .into());
         }
         let (outcome, progress) = match reply["status"].as_str() {
             Some("running") => (Outcome::Running, reply),
@@ -57,7 +63,10 @@ impl Progress {
                 Outcome::Finished(
                     reply["stop_reason"]
                         .as_str()
-                        .ok_or("Missing analysis stop reason.")?
+                        .ok_or(tr!(
+                            "Missing analysis stop reason.",
+                            "Нет причины остановки анализа."
+                        ))?
                         .to_owned(),
                 ),
                 &reply["report"]["progress"],
@@ -66,12 +75,19 @@ impl Progress {
                 Outcome::Failed(
                     reply["message"]
                         .as_str()
-                        .unwrap_or("The server no longer has a running analysis.")
+                        .unwrap_or(tr!(
+                            "The server no longer has a running analysis.",
+                            "На сервере больше нет запущенного анализа."
+                        ))
                         .to_owned(),
                 ),
                 reply,
             ),
-            _ => return Err("Unknown analysis status.".into()),
+            _ => {
+                return Err(
+                    tr!("Unknown analysis status.", "Неизвестное состояние анализа.").into(),
+                );
+            }
         };
         let totals = (|| {
             Some([
@@ -169,7 +185,9 @@ impl AnalysisTask {
         sweep_id: Option<String>,
         ctx: egui::Context,
     ) -> Result<Self, String> {
-        let client = worker.client().ok_or("zword-mcp is not running.")?;
+        let client = worker
+            .client()
+            .ok_or(tr!("zword-mcp is not running.", "zword-mcp не запущен."))?;
         let (send, updates) = mpsc::channel();
         let cancelled = Arc::new(AtomicBool::new(false));
         let abandoned = Arc::new(AtomicBool::new(false));

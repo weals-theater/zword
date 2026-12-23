@@ -50,8 +50,8 @@ impl GlobalsMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            GlobalsMode::Function => "Function",
-            GlobalsMode::Symbols => "Symbols",
+            GlobalsMode::Function => tr!("Function", "Функция"),
+            GlobalsMode::Symbols => tr!("Symbols", "Символы"),
         }
     }
 }
@@ -550,7 +550,13 @@ impl GlobalsView {
         gx: &GlobalsContext<'_>,
     ) -> Option<Action> {
         let Some((generation, binary_id)) = binary else {
-            empty_line(ui, "Open a binary to see its globals.");
+            empty_line(
+                ui,
+                tr!(
+                    "Open a binary to see its globals.",
+                    "Откройте файл для просмотра глобальных переменных."
+                ),
+            );
             return None;
         };
         let ctx = ui.ctx().clone();
@@ -630,10 +636,10 @@ impl GlobalsView {
                 };
                 let tip = match mode {
                     GlobalsMode::Function => {
-                        "Globals the open function reads, writes or takes the address of"
+                        tr!("Globals the open function reads, writes or takes the address of", "Глобальные переменные, которые функция читает, изменяет или использует по адресу")
                     }
                     GlobalsMode::Symbols => {
-                        "Data symbols of the symbol table, and globals with saved names"
+                        tr!("Data symbols of the symbol table, and globals with saved names", "Символы данных из таблицы и глобальные переменные с сохранёнными именами")
                     }
                 };
                 if widgets::sub_tab(ui, self.mode == mode, &label)
@@ -644,10 +650,10 @@ impl GlobalsView {
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(text::caption("Partly inferred").color(DARK.inferred))
+                ui.label(text::caption(tr!("Partly inferred", "Частично выведено")).color(DARK.inferred))
                     .on_hover_text(
-                        "Bytes, sections and symbols are read from the image. That a site \
-                         refers to a global, its kind and what a pointer points to are inferred.",
+                        tr!("Bytes, sections and symbols are read from the image. That a site \
+                         refers to a global, its kind and what a pointer points to are inferred.", "Байты, секции и символы прочитаны из образа. Ссылки на глобальные переменные, их тип и цели указателей определены анализом."),
                     );
                 if self.refs_remote.pending() || self.symbols_remote.pending() {
                     ui.spinner();
@@ -663,33 +669,55 @@ impl GlobalsView {
     fn function_table(&mut self, ui: &mut Ui, gx: &GlobalsContext<'_>) -> Option<Action> {
         let cx = gx.list;
         let Some((function, graph)) = gx.function else {
-            empty_line(ui, "Select a function to see the globals it uses.");
+            empty_line(
+                ui,
+                tr!(
+                    "Select a function to see the globals it uses.",
+                    "Выберите функцию для просмотра её глобальных переменных."
+                ),
+            );
             return None;
         };
         if graph.is_none() {
             empty_line(
                 ui,
-                "No saved graph for this function yet: its globals show once it is decompiled.",
+                tr!(
+                    "No saved graph for this function yet: its globals show once it is decompiled.",
+                    "Нет сохранённого графа функции. Её глобальные переменные появятся после декомпиляции."
+                ),
             );
             return None;
         }
         ui.horizontal(|ui| {
-            ui.label(text::caption("Used by").color(DARK.text_muted));
+            ui.label(text::caption(tr!("Used by", "Использует")).color(DARK.text_muted));
             ui.label(text::code(function_name(cx, function, None)).color(DARK.code_text));
             if matches!(self.refs, Some(Ok(_))) {
                 let mut line = text::counted(self.used.len(), "global", "globals");
-                let mut tip = String::from("From the function's saved graph (inferred)");
+                let mut tip = String::from(tr!(
+                    "From the function's saved graph (inferred)",
+                    "По сохранённому графу функции (предположение)"
+                ));
                 if self.code_left_out > 0 {
-                    line.push_str(&format!(
+                    line.push_str(&tr_format!(
                         " · {} not shown",
+                        " · скрыто · {}",
                         text::counted(self.code_left_out, "code address", "code addresses")
                     ));
-                    tip.push_str("\nAddresses inside functions are code, not globals");
+                    tip.push_str(tr!(
+                        "\nAddresses inside functions are code, not globals",
+                        "\nАдреса внутри функций относятся к коду"
+                    ));
                 }
                 ui.label(text::caption(line)).on_hover_text(tip);
                 if matches!(&self.refs, Some(Ok(read)) if read.cut) {
-                    ui.label(text::caption(format!("{} Cut", text::WARN_GLYPH)).color(DARK.warn))
-                        .on_hover_text("The function has more blocks than were read");
+                    ui.label(
+                        text::caption(tr_format!("{} Cut", "{} Часть данных", text::WARN_GLYPH))
+                            .color(DARK.warn),
+                    )
+                    .on_hover_text(tr!(
+                        "The function has more blocks than were read",
+                        "Прочитаны не все блоки функции"
+                    ));
                 }
             }
         });
@@ -705,7 +733,10 @@ impl GlobalsView {
             Some(Ok(_)) if self.used.is_empty() => {
                 empty_line(
                     ui,
-                    "No global found. The engine reads static addresses only, so this is not evidence that the function uses none.",
+                    tr!(
+                        "No global found. The engine reads static addresses only, so this is not evidence that the function uses none.",
+                        "Глобальные переменные не найдены. Движок читает только статические адреса, возможны пропуски."
+                    ),
                 );
                 return None;
             }
@@ -724,16 +755,23 @@ impl GlobalsView {
         let widest = names.iter().map(|n| n.chars().count()).max().unwrap_or(8);
         let columns = [
             ListColumn::new(
-                "Address",
-                Col::fixed(measure.mono(digits).max(measure.caption(ui, "Address"))),
+                tr!("Address", "Адрес"),
+                Col::fixed(
+                    measure
+                        .mono(digits)
+                        .max(measure.caption(ui, tr!("Address", "Адрес"))),
+                ),
             ),
-            ListColumn::new("Name", Col::flex(measure.mono(widest), measure.mono(10))),
             ListColumn::new(
-                "Uses",
+                tr!("Name", "Имя"),
+                Col::flex(measure.mono(widest), measure.mono(10)),
+            ),
+            ListColumn::new(
+                tr!("Uses", "Обращения"),
                 Col::fixed(
                     measure
                         .caption_widest(ui, accesses.iter().map(String::as_str))
-                        .max(measure.caption(ui, "Uses")),
+                        .max(measure.caption(ui, tr!("Uses", "Обращения"))),
                 )
                 .optional(1),
             ),
@@ -779,8 +817,9 @@ impl GlobalsView {
                         cell(
                             ui,
                             text::caption(&accesses[index]),
-                            Some(&format!(
+                            Some(&tr_format!(
                                 "{}\nSites are observed; that they refer to it is inferred",
+                                "{}\nАдреса прочитаны из файла, наличие ссылок определено косвенно",
                                 sites.join("\n")
                             )),
                         )
@@ -818,7 +857,10 @@ impl GlobalsView {
         ui.horizontal(|ui| {
             let output = egui::TextEdit::singleline(&mut self.filter)
                 .id(ui.make_persistent_id("globals_filter"))
-                .hint_text(text::caption("Filter globals"))
+                .hint_text(text::caption(tr!(
+                    "Filter globals",
+                    "Фильтр глобальных переменных"
+                )))
                 .font(egui::TextStyle::Monospace)
                 .desired_width(ui.available_width())
                 .show(ui);
@@ -849,10 +891,19 @@ impl GlobalsView {
             let line = count_line(shown.len(), Some(rows.len()), ("global", "globals"));
             let response = ui.label(text::caption(line));
             if cut {
-                ui.label(text::caption(format!("{} Cut", text::WARN_GLYPH)).color(DARK.warn))
-                    .on_hover_text("The symbol table has more pages than were read");
+                ui.label(
+                    text::caption(tr_format!("{} Cut", "{} Часть данных", text::WARN_GLYPH))
+                        .color(DARK.warn),
+                )
+                .on_hover_text(tr!(
+                    "The symbol table has more pages than were read",
+                    "Прочитаны не все страницы таблицы символов"
+                ));
             }
-            response.on_hover_text("Data symbols are observed; saved names are annotations");
+            response.on_hover_text(tr!(
+                "Data symbols are observed; saved names are annotations",
+                "Символы данных прочитаны из файла. Сохранённые имена взяты из аннотаций"
+            ));
         });
         if shown.is_empty() {
             let message = empty_symbols(self.filter.trim());
@@ -869,28 +920,40 @@ impl GlobalsView {
             .iter()
             .map(|&i| match (&rows[i].section, rows[i].saved) {
                 (Some(section), _) => section.clone(),
-                (None, true) => "saved name".to_owned(),
+                (None, true) => tr!("saved name", "сохранённое имя").to_owned(),
                 (None, false) => String::new(),
             })
             .collect();
         let columns = [
             ListColumn::new(
-                "Address",
-                Col::fixed(measure.mono(digits).max(measure.caption(ui, "Address"))),
+                tr!("Address", "Адрес"),
+                Col::fixed(
+                    measure
+                        .mono(digits)
+                        .max(measure.caption(ui, tr!("Address", "Адрес"))),
+                ),
             ),
-            ListColumn::new("Name", Col::flex(measure.mono(widest), measure.mono(10))),
             ListColumn::new(
-                "Section",
+                tr!("Name", "Имя"),
+                Col::flex(measure.mono(widest), measure.mono(10)),
+            ),
+            ListColumn::new(
+                tr!("Section", "Секция"),
                 Col::fixed(
                     measure
                         .caption_widest(ui, sections.iter().map(String::as_str))
-                        .max(measure.caption(ui, "Section")),
+                        .max(measure.caption(ui, tr!("Section", "Секция"))),
                 )
                 .optional(2),
             ),
             ListColumn::new(
-                "Size",
-                Col::fixed(measure.mono(6).max(measure.caption(ui, "Size"))).optional(1),
+                tr!("Size", "Размер"),
+                Col::fixed(
+                    measure
+                        .mono(6)
+                        .max(measure.caption(ui, tr!("Size", "Размер"))),
+                )
+                .optional(1),
             )
             .numeric(),
         ];
@@ -931,7 +994,7 @@ impl GlobalsView {
                         Some(size) => crate::overview::right_cell(
                             ui,
                             text::code(size.to_string()).color(DARK.observed),
-                            Some("From the symbol table"),
+                            Some(tr!("From the symbol table", "Из таблицы символов")),
                         ),
                         None => cell(ui, text::caption(""), None),
                     },
@@ -1000,7 +1063,7 @@ impl GlobalsView {
         let Some(address) = self.selected else {
             ui.add_space(tokens::S2);
             ui.label(
-                text::caption("Select a global to see its section, size, type and value.")
+                text::caption(tr!("Select a global to see its section, size, type and value.", "Выберите глобальную переменную для просмотра её секции, размера, типа и значения."))
                     .color(DARK.text_muted),
             );
             return None;
@@ -1017,16 +1080,25 @@ impl GlobalsView {
             ui.label(text::code_meta(text::addr(address)).color(DARK.observed));
             ui.add_space(tokens::S2);
             if ui
-                .add(widgets::small_action("Rename…"))
-                .on_hover_text(hinted("Save a name for this global", ItemAction::Rename))
+                .add(widgets::small_action(tr!("Rename…", "Переименовать…")))
+                .on_hover_text(hinted(
+                    tr!(
+                        "Save a name for this global",
+                        "Сохранить имя глобальной переменной"
+                    ),
+                    ItemAction::Rename,
+                ))
                 .clicked()
             {
                 action = Some(Action::Item(ItemAction::Rename, target.clone()));
             }
             if ui
-                .add(widgets::small_action("Set Type…"))
+                .add(widgets::small_action(tr!("Set Type…", "Задать тип…")))
                 .on_hover_text(hinted(
-                    "Store a C type for this global",
+                    tr!(
+                        "Store a C type for this global",
+                        "Сохранить тип C для глобальной переменной"
+                    ),
                     ItemAction::SetType,
                 ))
                 .clicked()
@@ -1034,8 +1106,11 @@ impl GlobalsView {
                 action = Some(Action::Item(ItemAction::SetType, target.clone()));
             }
             if ui
-                .add(widgets::small_action("Xrefs"))
-                .on_hover_text(hinted("List its references", ItemAction::Xrefs))
+                .add(widgets::small_action(tr!("Xrefs", "Ссылки")))
+                .on_hover_text(hinted(
+                    tr!("List its references", "Показать ссылки"),
+                    ItemAction::Xrefs,
+                ))
                 .clicked()
             {
                 action = Some(Action::Xrefs(
@@ -1044,8 +1119,11 @@ impl GlobalsView {
                 ));
             }
             if ui
-                .add(widgets::small_action("Open in Hex"))
-                .on_hover_text("Show its bytes in the Hex view")
+                .add(widgets::small_action(tr!("Open in Hex", "Открыть в Hex")))
+                .on_hover_text(tr!(
+                    "Show its bytes in the Hex view",
+                    "Показать байты на панели Hex"
+                ))
                 .clicked()
             {
                 action = Some(Action::Item(ItemAction::OpenInHex, target.clone()));
@@ -1055,8 +1133,9 @@ impl GlobalsView {
             None => {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label(text::caption(format!(
+                    ui.label(text::caption(tr_format!(
                         "Resolving the global{}",
+                        "Определение глобальной переменной{}",
                         text::ELLIPSIS
                     )));
                 });
@@ -1073,7 +1152,7 @@ impl GlobalsView {
             .iter()
             .map(|row| Measure::new(ui).caption(ui, row.label))
             .fold(0.0, f32::max);
-        let basis = Measure::new(ui).caption(ui, "Observed");
+        let basis = Measure::new(ui).caption(ui, tr!("Observed", "Из файла"));
         let value_width =
             (ui.available_width() - labels - basis - 2.0 * tokens::S5).max(tokens::S6 * 4.0);
         egui::Grid::new("globals_facts")
@@ -1095,20 +1174,19 @@ impl GlobalsView {
                         }
                     });
                     match row.basis {
-                        Some(Basis::Observed) => {
-                            ui.label(text::caption("Observed").color(DARK.observed))
-                        }
+                        Some(Basis::Observed) => ui
+                            .label(text::caption(tr!("Observed", "Из файла")).color(DARK.observed)),
                         Some(Basis::Inferred) => {
-                            ui.label(text::caption("Inferred").color(DARK.inferred))
+                            ui.label(text::caption(tr!("Inferred", "Вывод")).color(DARK.inferred))
                         }
                         None => ui.label(""),
                     };
                     ui.end_row();
                 }
                 // References, read from the reference index.
-                ui.label(text::caption("Xrefs").color(DARK.text_muted));
+                ui.label(text::caption(tr!("Xrefs", "Ссылки")).color(DARK.text_muted));
                 let picked = self.uses_cell(ui, address, cx, value_width);
-                ui.label(text::caption("Inferred").color(DARK.inferred));
+                ui.label(text::caption(tr!("Inferred", "Вывод")).color(DARK.inferred));
                 ui.end_row();
                 if picked.is_some() {
                     action = picked;
@@ -1116,8 +1194,9 @@ impl GlobalsView {
             });
         if facts.status == crate::mcp::tools::Status::Partial {
             ui.label(
-                text::caption(format!(
+                text::caption(tr_format!(
                     "{} Partial index: a missing name or reference is not evidence of none.",
+                    "{} Индекс неполный, некоторые имена и ссылки могут отсутствовать.",
                     text::WARN_GLYPH
                 ))
                 .color(DARK.warn),
@@ -1154,7 +1233,11 @@ impl GlobalsView {
                         .clone()
                         .or_else(|| page.note.clone())
                         .unwrap_or_else(|| {
-                            "None found; the index reads direct references only".into()
+                            tr!(
+                                "None found; the index reads direct references only",
+                                "Не найдены. Индекс учитывает только прямые ссылки"
+                            )
+                            .into()
                         });
                     ui.add(egui::Label::new(text::caption(note)).truncate());
                 }
@@ -1172,10 +1255,15 @@ impl GlobalsView {
                                 }
                                 None => text::addr(site),
                             };
-                            let label = format!("{} in {place}", row.kind.label());
+                            let label =
+                                tr_format!("{} in {place}", "{} в {place}", row.kind.label());
                             if ui
                                 .add(widgets::small_action(&label))
-                                .on_hover_text(format!("{}\nGo to the site", text::addr(site)))
+                                .on_hover_text(tr_format!(
+                                    "{}\nGo to the site",
+                                    "{}\nПерейти к адресу",
+                                    text::addr(site)
+                                ))
                                 .clicked()
                             {
                                 action = Some(Action::GoTo {
@@ -1184,7 +1272,9 @@ impl GlobalsView {
                                 });
                             }
                         }
-                        if total > SHOWN_USES && ui.add(widgets::small_action("All…")).clicked() {
+                        if total > SHOWN_USES
+                            && ui.add(widgets::small_action(tr!("All…", "Все…"))).clicked()
+                        {
                             action = Some(Action::Xrefs(XrefTarget::Address(address), None));
                         }
                     });
@@ -1261,21 +1351,25 @@ pub fn fact_rows(facts: &GlobalFacts) -> Vec<FactRow> {
     let mut rows = Vec::new();
     match facts.place() {
         Some(place) => {
-            let mut row = fact("Section", place, Some(Basis::Observed));
+            let mut row = fact(tr!("Section", "Секция"), place, Some(Basis::Observed));
             let mut tip = Vec::new();
             if let (Some(segment), Some(_)) = (&facts.segment, &facts.section) {
-                tip.push(format!("Segment {segment}"));
+                tip.push(tr_format!("Segment {segment}", "Сегмент {segment}"));
             }
             match facts.writable {
-                Some(true) => tip.push("Writable".into()),
-                Some(false) => tip.push("Read-only".into()),
+                Some(true) => tip.push(tr!("Writable", "Доступна запись").into()),
+                Some(false) => tip.push(tr!("Read-only", "Только чтение").into()),
                 None => {}
             }
             row.tip = (!tip.is_empty()).then(|| tip.join(" · "));
             rows.push(row);
         }
         None if facts.mapped == Some(false) => {
-            let mut row = prose(fact("Section", "Not mapped by any segment", None));
+            let mut row = prose(fact(
+                tr!("Section", "Секция"),
+                tr!("Not mapped by any segment", "Вне сегментов"),
+                None,
+            ));
             row.color = DARK.text_muted;
             rows.push(row);
         }
@@ -1283,7 +1377,7 @@ pub fn fact_rows(facts: &GlobalFacts) -> Vec<FactRow> {
     }
     let (size, why) = facts.size();
     let mut row = prose(fact(
-        "Size",
+        tr!("Size", "Размер"),
         size,
         Some(if why.starts_with("Inferred") {
             Basis::Inferred
@@ -1310,43 +1404,71 @@ pub fn fact_rows(facts: &GlobalFacts) -> Vec<FactRow> {
                 .as_deref()
                 .is_some_and(|source| source.contains("debug"))
                 .then_some(Basis::Observed);
-            let mut row = fact("Type", &declared.c, basis);
+            let mut row = fact(tr!("Type", "Тип"), &declared.c, basis);
             row.color = DARK.inferred_type;
             row.tip = Some(match declared.source.as_deref() {
-                Some("declared") | None => {
-                    "A stored type (Set Type…), not read from the file".to_owned()
+                Some("declared") | None => tr!(
+                    "A stored type (Set Type…), not read from the file",
+                    "Тип сохранён командой «Задать тип…»"
+                )
+                .to_owned(),
+                Some(source) => {
+                    tr_format!("Declared by {source}", "Источник объявления · {source}")
                 }
-                Some(source) => format!("Declared by {source}"),
             });
             rows.push(row);
         }
         None => {
-            let mut row = prose(fact("Type", "None declared", None));
+            let mut row = prose(fact(
+                tr!("Type", "Тип"),
+                tr!("None declared", "Не задан"),
+                None,
+            ));
             row.color = DARK.text_muted;
-            row.tip = Some("No saved type or debug information gives its type".into());
+            row.tip = Some(
+                tr!(
+                    "No saved type or debug information gives its type",
+                    "Нет сохранённого типа или отладочных данных о нём"
+                )
+                .into(),
+            );
             rows.push(row);
         }
     }
     if let Some(value) = &facts.value {
-        let mut row = fact("Value", value, Some(Basis::Inferred));
+        let mut row = fact(tr!("Value", "Значение"), value, Some(Basis::Inferred));
         row.tip = Some(match &facts.value_basis {
             Some(basis) => {
-                format!("The bytes are read from the file; how they read is inferred: {basis}")
+                tr_format!(
+                    "The bytes are read from the file; how they read is inferred: {basis}",
+                    "Байты прочитаны из файла. Их интерпретация предположительна · {basis}"
+                )
             }
-            None => "The bytes are read from the file; how they read is inferred".to_owned(),
+            None => tr!(
+                "The bytes are read from the file; how they read is inferred",
+                "Байты прочитаны из файла. Их интерпретация предположительна"
+            )
+            .to_owned(),
         });
         rows.push(row);
     }
     if let Some(bytes) = &facts.bytes {
-        let mut row = fact("Bytes", spaced_hex(bytes), Some(Basis::Observed));
+        let mut row = fact(
+            tr!("Bytes", "Байты"),
+            spaced_hex(bytes),
+            Some(Basis::Observed),
+        );
         row.color = DARK.observed_bytes;
-        row.tip = facts
-            .file_offset
-            .map(|offset| format!("At file offset 0x{offset:x}"));
+        row.tip = facts.file_offset.map(|offset| {
+            tr_format!(
+                "At file offset 0x{offset:x}",
+                "Смещение в файле 0x{offset:x}"
+            )
+        });
         rows.push(row);
     }
     if let Some(symbol) = facts.symbol_name() {
-        let mut row = fact("Symbol", symbol, Some(Basis::Observed));
+        let mut row = fact(tr!("Symbol", "Символ"), symbol, Some(Basis::Observed));
         if let Some(library) = facts.symbol.as_ref().and_then(|s| s.library.clone()) {
             row.tip = Some(library);
         }
@@ -1354,7 +1476,7 @@ pub fn fact_rows(facts: &GlobalFacts) -> Vec<FactRow> {
     }
     if let Some(kind) = &facts.kind {
         rows.push(prose(fact(
-            "Kind",
+            tr!("Kind", "Вид"),
             text::sentence_case(&kind.replace('_', " ")),
             Some(Basis::Inferred),
         )));
@@ -1366,7 +1488,16 @@ pub fn fact_rows(facts: &GlobalFacts) -> Vec<FactRow> {
 /// ([`super::global_card::text`], shared with the code views' hover card).
 fn row_tip(name: &str, address: u64, facts: &HashMap<u64, Facts>) -> String {
     let read = facts.get(&address).and_then(|facts| facts.result.as_ref());
-    super::global_card::text(name, address, read, None, super::global_card::LIST_HINT)
+    super::global_card::text(
+        name,
+        address,
+        read,
+        None,
+        tr!(
+            super::global_card::LIST_HINT,
+            "Enter — байты, X — ссылки, Y — задать тип"
+        ),
+    )
 }
 
 /// A tooltip with the entry's key: "List its references (X)".
@@ -1381,9 +1512,12 @@ fn hinted(tip: &str, action: ItemAction) -> String {
 /// width (a long line must not widen a narrow inspector).
 fn empty_symbols(filter: &str) -> String {
     if filter.is_empty() {
-        "No data symbols or saved global names in the available results. Check the Function list for addresses used by code.".into()
+        tr!("No data symbols or saved global names in the available results. Check the Function list for addresses used by code.", "В результатах нет символов данных и сохранённых глобальных имён. Используемые адреса можно посмотреть на вкладке «Функция».").into()
     } else {
-        format!("No globals in the available results match \u{201c}{filter}\u{201d}.")
+        tr_format!(
+            "No globals in the available results match \u{201c}{filter}\u{201d}.",
+            "Нет глобальных переменных по запросу «{filter}»."
+        )
     }
 }
 

@@ -419,7 +419,14 @@ impl CallTrees {
         cx: &ListContext<'_>,
     ) -> Option<Action> {
         let Some((generation, binary_id)) = binary else {
-            widgets::empty_state(ui, "Open a binary to see its call trees.", None);
+            widgets::empty_state(
+                ui,
+                tr!(
+                    "Open a binary to see its call trees.",
+                    "Откройте файл для просмотра деревьев вызовов."
+                ),
+                None,
+            );
             return None;
         };
         let ctx = ui.ctx().clone();
@@ -435,8 +442,14 @@ impl CallTrees {
             for direction in CallDirection::ALL {
                 if widgets::sub_tab(ui, self.direction == direction, direction.label())
                     .on_hover_text(match direction {
-                        CallDirection::Outgoing => "The functions it calls, and theirs",
-                        CallDirection::Incoming => "The functions that call it, and theirs",
+                        CallDirection::Outgoing => tr!(
+                            "The functions it calls, and theirs",
+                            "Вызываемые функции и их дальнейшие вызовы"
+                        ),
+                        CallDirection::Incoming => tr!(
+                            "The functions that call it, and theirs",
+                            "Вызывающие функции и те, кто вызывает их"
+                        ),
                     })
                     .clicked()
                 {
@@ -448,8 +461,14 @@ impl CallTrees {
                     && function.is_some()
                     && function != self.root
                     && ui
-                        .add(widgets::small_action("Open Function"))
-                        .on_hover_text("Root the tree at the open function")
+                        .add(widgets::small_action(tr!(
+                            "Open Function",
+                            "Текущая функция"
+                        )))
+                        .on_hover_text(tr!(
+                            "Root the tree at the open function",
+                            "Сделать текущую функцию корнем дерева"
+                        ))
                         .clicked();
                 // The root's row carries its level's status.
                 if self.tree().levels.busy() {
@@ -462,7 +481,14 @@ impl CallTrees {
             self.set_root(function);
         }
         let Some(root) = self.root else {
-            widgets::empty_state(ui, "Select a function to see its call tree.", None);
+            widgets::empty_state(
+                ui,
+                tr!(
+                    "Select a function to see its call tree.",
+                    "Выберите функцию для просмотра дерева вызовов."
+                ),
+                None,
+            );
             return None;
         };
         let direction = self.direction;
@@ -516,12 +542,17 @@ impl CallTrees {
             .fold(0.0, f32::max);
         let columns = [
             ListColumn::new(
-                "Function",
+                tr!("Function", "Функция"),
                 Col::flex(widest + tokens::S6, GLYPH_W + measure.mono(10)),
             ),
             ListColumn::new(
-                "Address",
-                Col::fixed(measure.mono(digits).max(measure.caption(ui, "Address"))).optional(1),
+                tr!("Address", "Адрес"),
+                Col::fixed(
+                    measure
+                        .mono(digits)
+                        .max(measure.caption(ui, tr!("Address", "Адрес"))),
+                )
+                .optional(1),
             ),
         ];
         let mut toggled = None;
@@ -677,30 +708,36 @@ impl TreeView<'_> {
     /// A node's name and transfer kind; a meta row's text.
     fn name(&self, index: usize) -> (String, Option<String>) {
         let row = &self.rows[index];
-        let (one, many) = self.direction.noun();
+        let (one, plural) = self.direction.noun();
+        let many = super::inspection::reference_plural(self.direction.references());
         match &row.kind {
             RowKind::Node { child: None, .. } => (function_name(self.cx, self.root, None), None),
             RowKind::Node { .. } => match self.entry(index) {
                 Some(entry) => reference_name(self.cx, entry),
                 None => (String::new(), None),
             },
-            RowKind::Loading => (format!("Reading {many}{}", text::ELLIPSIS), None),
+            RowKind::Loading => (
+                tr_format!("Reading {many}{}", "Загрузка {many}{}", text::ELLIPSIS),
+                None,
+            ),
             RowKind::Empty => {
                 let level = row.parent.and_then(|parent| self.levels.get(parent));
                 let text = match level.and_then(|level| level.status.as_ref()) {
-                    Some(Status::Complete) => format!("No {many}."),
-                    Some(Status::Partial) | None => format!(
-                        "No {many} found. The index is partial, so this is not evidence of none."
+                    Some(Status::Complete) => tr_format!("No {many}.", "Нет {many}."),
+                    Some(Status::Partial) | None => tr_format!(
+                        "No {many} found. The index is partial, so this is not evidence of none.",
+                        "Не найдено {many}. Индекс неполный, возможны пропуски."
                     ),
-                    Some(other) => format!("No {many}: {}.", other.label()),
+                    Some(other) => tr_format!("No {many}: {}.", "Нет {many} · {}.", other.label()),
                 };
                 (text, None)
             }
             RowKind::Failed(message) => (text::error_text(message).message, None),
-            RowKind::More(Some(left)) => {
-                (format!("{} more", text::counted(*left, one, many)), None)
-            }
-            RowKind::More(None) => (format!("More {many}"), None),
+            RowKind::More(Some(left)) => (
+                tr_format!("{} more", "Ещё {}", text::counted(*left, one, plural)),
+                None,
+            ),
+            RowKind::More(None) => (tr_format!("More {many}", "Показать больше {many}"), None),
         }
     }
 
@@ -796,8 +833,10 @@ impl TreeView<'_> {
                     );
                 }
                 if *cycle {
-                    response
-                        .on_hover_text(format!("{name} is already open above: not opened again"));
+                    response.on_hover_text(tr_format!(
+                        "{name} is already open above: not opened again",
+                        "Функция {name} уже раскрыта выше"
+                    ));
                 } else if *expandable && response.clicked() {
                     pick = Some(CellPick::Toggle);
                 }
@@ -820,9 +859,15 @@ impl TreeView<'_> {
                 let level = self.level(index);
                 let mark = level.and_then(|level| {
                     if level.error.is_some() {
-                        Some((format!("  {} Failed", text::BAD_GLYPH), DARK.bad))
+                        Some((
+                            tr_format!("  {} Failed", "  {} Ошибка", text::BAD_GLYPH),
+                            DARK.bad,
+                        ))
                     } else if level.partial() {
-                        Some((format!("  {} Partial", text::WARN_GLYPH), DARK.warn))
+                        Some((
+                            tr_format!("  {} Partial", "  {} Частично", text::WARN_GLYPH),
+                            DARK.warn,
+                        ))
                     } else {
                         None
                     }
@@ -851,7 +896,10 @@ impl TreeView<'_> {
             }
             RowKind::Failed(raw) => {
                 ui.add_space(GLYPH_W);
-                if ui.add(widgets::small_action("Retry")).clicked() {
+                if ui
+                    .add(widgets::small_action(tr!("Retry", "Повторить")))
+                    .clicked()
+                {
                     pick = Some(CellPick::Meta);
                 }
                 cell(ui, text::caption(name).color(DARK.bad), Some(raw));
@@ -860,7 +908,7 @@ impl TreeView<'_> {
                 ui.add_space(GLYPH_W);
                 if ui
                     .add(widgets::small_action(name))
-                    .on_hover_text("Read the next page")
+                    .on_hover_text(tr!("Read the next page", "Загрузить следующую страницу"))
                     .clicked()
                 {
                     pick = Some(CellPick::Meta);
@@ -878,7 +926,11 @@ impl TreeView<'_> {
         let (color, hover) = if slot {
             (
                 DARK.observed_bytes,
-                format!("{}: an import slot, not code", text::addr(address)),
+                tr_format!(
+                    "{}: an import slot, not code",
+                    "{} — слот импорта, здесь нет кода",
+                    text::addr(address)
+                ),
             )
         } else {
             (DARK.observed, text::addr(address))
@@ -897,7 +949,7 @@ impl TreeView<'_> {
             tip.push_str(&format!(" · {kind}"));
         }
         let Some(entry) = self.entry(index) else {
-            tip.push_str("\nRoot of the tree");
+            tip.push_str(tr!("\nRoot of the tree", "\nКорень дерева"));
             self.level_tip(index, &mut tip);
             return tip;
         };
@@ -913,14 +965,17 @@ impl TreeView<'_> {
                 text::counted(count, "call site", "call sites"),
                 sites.join(", "),
                 if more > 0 {
-                    format!(" and {more} more")
+                    tr_format!(" and {more} more", " и ещё {more}")
                 } else {
                     String::new()
                 }
             ));
         }
         self.level_tip(index, &mut tip);
-        tip.push_str("\nInferred from decoded instructions");
+        tip.push_str(tr!(
+            "\nInferred from decoded instructions",
+            "\nОпределено по декодированным инструкциям"
+        ));
         tip
     }
 
@@ -929,9 +984,10 @@ impl TreeView<'_> {
             return;
         };
         if let Some(status) = level.status.as_ref().filter(|s| **s != Status::Complete) {
-            let (_, many) = self.direction.noun();
-            tip.push_str(&format!(
+            let many = super::inspection::reference_plural(self.direction.references());
+            tip.push_str(&tr_format!(
                 "\n{} {many}: the engine's index is bounded",
+                "\n{} · для {many} достигнут предел индексации",
                 text::sentence_case(status.label())
             ));
         }

@@ -71,11 +71,13 @@ impl SetTarget {
     /// The dialog's title.
     pub fn title(&self) -> String {
         match self {
-            SetTarget::Signature { name, .. } => format!("Set Signature of {name}"),
-            SetTarget::Parameter { shown, .. } | SetTarget::Local { shown, .. } => {
-                format!("Set Type of {shown}")
+            SetTarget::Signature { name, .. } => {
+                tr_format!("Set Signature of {name}", "Задать сигнатуру {name}")
             }
-            SetTarget::Global { name, .. } => format!("Set Type of {name}"),
+            SetTarget::Parameter { shown, .. } | SetTarget::Local { shown, .. } => {
+                tr_format!("Set Type of {shown}", "Задать тип {shown}")
+            }
+            SetTarget::Global { name, .. } => tr_format!("Set Type of {name}", "Задать тип {name}"),
         }
     }
 
@@ -83,21 +85,31 @@ impl SetTarget {
     pub fn describe(&self) -> String {
         match self {
             SetTarget::Signature { address, .. } => {
-                format!("The prototype of the function at {}", text::addr(*address))
+                tr_format!(
+                    "The prototype of the function at {}",
+                    "Прототип функции по адресу {}",
+                    text::addr(*address)
+                )
             }
             SetTarget::Parameter {
                 function, shown, ..
-            } => format!(
+            } => tr_format!(
                 "Parameter {shown} of the function at {}",
+                "Параметр {shown} функции по адресу {}",
                 text::addr(*function)
             ),
             SetTarget::Local {
                 function, shown, ..
-            } => format!(
+            } => tr_format!(
                 "Variable {shown} of the function at {}",
+                "Переменная {shown} функции по адресу {}",
                 text::addr(*function)
             ),
-            SetTarget::Global { address, .. } => format!("The global at {}", text::addr(*address)),
+            SetTarget::Global { address, .. } => tr_format!(
+                "The global at {}",
+                "Глобальная переменная по адресу {}",
+                text::addr(*address)
+            ),
         }
     }
 
@@ -194,12 +206,17 @@ impl SetTarget {
     fn label(&self, text: &str) -> (String, String) {
         match self {
             SetTarget::Signature { name, .. } => (
-                format!("Set Signature of {name}"),
-                format!("Set the signature of {name}"),
+                tr_format!("Set Signature of {name}", "Задать сигнатуру {name}"),
+                tr_format!("Set the signature of {name}", "Задана сигнатура {name}"),
             ),
             other => (
-                format!("Set Type of {}", other.shown()),
-                format!("Set the type of {} to {}", other.shown(), text.trim()),
+                tr_format!("Set Type of {}", "Задать тип {}", other.shown()),
+                tr_format!(
+                    "Set the type of {} to {}",
+                    "Для {} задан тип {}",
+                    other.shown(),
+                    text.trim()
+                ),
             ),
         }
     }
@@ -229,7 +246,7 @@ pub fn apply(
             return Ok((write, request));
         }
     }
-    Err("Nothing to apply.".into())
+    Err(tr!("Nothing to apply.", "Нечего применять.").into())
 }
 
 /// The write for an applied type, when the engine stored it.
@@ -435,7 +452,7 @@ impl SetTypeDialog {
                 let enter = self.fields(ui, &target);
                 if !self.choices.is_empty() && !target.takes_prototype() {
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(text::caption("Stored:").color(DARK.text_muted));
+                        ui.label(text::caption(tr!("Stored:", "Сохранено")).color(DARK.text_muted));
                         for choice in self.choices.iter().take(CHOICES).cloned().collect::<Vec<_>>() {
                             let ty = target.type_for(&choice).unwrap_or(choice);
                             if ui.add(widgets::small_action(&ty)).clicked() {
@@ -446,19 +463,19 @@ impl SetTypeDialog {
                 }
                 if let Some(prototype) = target.prototype_for(&self.text) {
                     ui.label(
-                        text::caption(format!("Stored as the signature: {prototype}"))
+                        text::caption(tr_format!("Stored as the signature: {prototype}", "Сохранено в сигнатуре · {prototype}"))
                             .color(DARK.text_muted),
                     )
                     .on_hover_text(
-                        "A declared signature shows the parameter's type at every use and at the callers. If the engine rejects it, the parameter is typed as a variable.",
+                        tr!("A declared signature shows the parameter's type at every use and at the callers. If the engine rejects it, the parameter is typed as a variable.", "Объявленная сигнатура показывает тип параметра во всех местах использования и вызова. Если движок отклонит сигнатуру, тип будет задан как для переменной."),
                     );
                 }
                 self.answer_ui(ui);
                 ui.horizontal(|ui| {
                     if !target.takes_prototype()
                         && ui
-                            .add_enabled(!self.applying, widgets::small_action("Define a Type…"))
-                            .on_hover_text("Write a struct in C and apply it here")
+                            .add_enabled(!self.applying, widgets::small_action(tr!("Define a Type…", "Определить тип…")))
+                            .on_hover_text(tr!("Write a struct in C and apply it here", "Описать структуру на C и применить её здесь"))
                             .clicked()
                     {
                         output = Some(SetTypeOutput::Define(target.clone()));
@@ -466,16 +483,16 @@ impl SetTypeDialog {
                     }
                     if self.applying {
                         ui.spinner();
-                        ui.label(text::caption("Applying…"));
+                        ui.label(text::caption(tr!("Applying…", "Применение…")));
                     }
                 });
                 let can = !self.applying && !self.text.trim().is_empty();
                 let cancel = if self.answer.as_ref().is_some_and(|a| a.status.stored()) {
-                    "Close"
+                    tr!("Close", "Закрыть")
                 } else {
-                    "Cancel"
+                    tr!("Cancel", "Отмена")
                 };
-                match buttons(ui, cancel, "Apply", can) {
+                match buttons(ui, cancel, tr!("Apply", "Применить"), can) {
                     Some(widgets::DialogButton::Cancel) => close = true,
                     Some(widgets::DialogButton::Primary) => start = true,
                     None if enter && can => start = true,
@@ -498,9 +515,9 @@ impl SetTypeDialog {
     fn fields(&mut self, ui: &mut Ui, target: &SetTarget) -> bool {
         let code = text::code_font(ui.style());
         let label = if target.takes_prototype() {
-            "Prototype"
+            tr!("Prototype", "Прототип")
         } else {
-            "Type"
+            tr!("Type", "Тип")
         };
         widgets::subheader(ui, label);
         let id = ui.make_persistent_id("set_type_text");
@@ -571,8 +588,9 @@ impl SetTypeDialog {
         );
         if answer.status == ApplyStatus::Partial {
             ui.label(
-                text::caption(format!(
+                text::caption(tr_format!(
                     "The type is stored; Undo ({}) takes it back.",
+                    "Тип сохранён. Для отмены нажмите {}.",
                     crate::shortcuts::native(crate::shortcuts::UNDO)
                 ))
                 .color(DARK.text_muted),
@@ -583,8 +601,9 @@ impl SetTypeDialog {
             && matches!(self.target, Some(SetTarget::Parameter { .. }))
         {
             ui.label(
-                text::caption(format!(
-                    "The engine rejected the prototype; {variable} was typed as a variable."
+                text::caption(tr_format!(
+                    "The engine rejected the prototype; {variable} was typed as a variable.",
+                    "Движок отклонил прототип. Тип для {variable} задан как для переменной."
                 ))
                 .color(DARK.text_muted),
             );
@@ -611,14 +630,14 @@ fn buttons(
 /// decompiler's own struct.
 fn current_line(ui: &mut Ui, current: &str, prototype: bool) {
     ui.horizontal_wrapped(|ui| {
-        let lead = if prototype { "Shown as" } else { "Now" };
+        let lead = if prototype { tr!("Shown as", "Отображается как") } else { tr!("Now", "Сейчас") };
         ui.label(text::caption(lead).color(DARK.text_muted));
         ui.label(text::code(current));
         if let Some((_, name)) = crate::mcp::types::struct_name(current)
             && is_inferred_name(&name)
         {
-            ui.label(text::caption("Inferred").color(DARK.inferred)).on_hover_text(
-                "The decompiler inferred this struct from the accesses in the code; it is not stored.",
+            ui.label(text::caption(tr!("Inferred", "Вывод")).color(DARK.inferred)).on_hover_text(
+                tr!("The decompiler inferred this struct from the accesses in the code; it is not stored.", "Декомпилятор восстановил структуру по обращениям в коде. Она ещё не сохранена."),
             );
         }
     });
@@ -769,11 +788,12 @@ impl FieldRename {
                 let new_name = self.new_name.trim();
                 Some(Written {
                     binary_id: self.binary_id.clone(),
-                    label: format!("Rename Field {}", target.field),
+                    label: tr_format!("Rename Field {}", "Переименовать поле {}", target.field),
                     steps: write.steps,
                     revision: write.revision,
-                    notice: format!(
+                    notice: tr_format!(
                         "Renamed {}.{} to {new_name}",
+                        "Поле {}.{} переименовано в {new_name}",
                         if target.inferred.is_some() {
                             self.struct_name.trim()
                         } else {
@@ -802,7 +822,7 @@ impl FieldRename {
             self.open = false;
             return written;
         };
-        let title = format!("Rename Field {}", target.field);
+        let title = tr_format!("Rename Field {}", "Переименовать поле {}", target.field);
         let mut close = false;
         let mut start = false;
         widgets::dialog(title.clone())
@@ -818,8 +838,7 @@ impl FieldRename {
                 match &target.inferred {
                     None => {
                         ui.label(
-                            text::caption(format!(
-                                "A field of {} {}. The struct is stored again with the field renamed; every function that uses it shows the new name.",
+                            text::caption(tr_format!("A field of {} {}. The struct is stored again with the field renamed; every function that uses it shows the new name.", "Поле {} {}. Структура будет сохранена с новым именем поля. Оно отобразится во всех функциях, использующих структуру.",
                                 target.kind.label(),
                                 target.name
                             ))
@@ -829,17 +848,16 @@ impl FieldRename {
                     Some(inferred) => {
                         ui.horizontal_wrapped(|ui| {
                             ui.label(text::code(format!("{} {}", target.kind.label(), target.name)));
-                            ui.label(text::caption("Inferred").color(DARK.inferred));
+                            ui.label(text::caption(tr!("Inferred", "Вывод")).color(DARK.inferred));
                         });
                         ui.label(
-                            text::caption(format!(
-                                "The decompiler inferred this struct; it is not stored. Saving stores it under the name below with the field renamed, and sets {} to point to it.",
+                            text::caption(tr_format!("The decompiler inferred this struct; it is not stored. Saving stores it under the name below with the field renamed, and sets {} to point to it.", "Декомпилятор восстановил структуру. При сохранении ей будет присвоено имя ниже, поле переименовано, а {} станет указателем на неё.",
                                 inferred.shown
                             ))
                             .color(DARK.text_muted),
                         );
                         ui.add_space(tokens::S2);
-                        widgets::subheader(ui, "Struct name");
+                        widgets::subheader(ui, tr!("Struct name", "Имя структуры"));
                         ui.add_enabled(
                             !self.saving,
                             TextEdit::singleline(&mut self.struct_name)
@@ -850,7 +868,7 @@ impl FieldRename {
                     }
                 }
                 ui.add_space(tokens::S2);
-                widgets::subheader(ui, "Field name");
+                widgets::subheader(ui, tr!("Field name", "Имя поля"));
                 let id = ui.make_persistent_id("field_name");
                 if self.focus_frames > 0 && !ui.is_sizing_pass() {
                     if std::mem::take(&mut self.select_all) {
@@ -875,7 +893,7 @@ impl FieldRename {
                 }
                 let enter = field.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
                 if !self.new_name.trim().is_empty() && !is_identifier(self.new_name.trim()) {
-                    ui.label(text::caption("A field name is a C identifier.").color(DARK.warn));
+                    ui.label(text::caption(tr!("A field name is a C identifier.", "Имя поля должно быть идентификатором C.")).color(DARK.warn));
                 }
                 if let Some(error) = &self.error {
                     crate::overview::error_line(ui, error);
@@ -883,11 +901,11 @@ impl FieldRename {
                 if self.saving {
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label(text::caption("Saving…"));
+                        ui.label(text::caption(tr!("Saving…", "Сохранение…")));
                     });
                 }
                 let can = !self.saving && self.valid();
-                match buttons(ui, "Cancel", "Save", can) {
+                match buttons(ui, tr!("Cancel", "Отмена"), tr!("Save", "Сохранить"), can) {
                     Some(widgets::DialogButton::Cancel) => close = true,
                     Some(widgets::DialogButton::Primary) => start = true,
                     None if enter && can => start = true,
@@ -926,18 +944,21 @@ fn rename(
             let row = worker
                 .read_definition(binary_id, &target.name, current)?
                 .ok_or_else(|| {
-                    format!(
+                    tr_format!(
                         "{} {} is not a stored type, so its fields cannot be renamed here.",
+                        "Тип {} {} не сохранён, переименовать его поля здесь нельзя.",
                         target.kind.label(),
                         target.name
                     )
                 })?;
-            let decl = row
-                .decl
-                .ok_or("The server did not return its declaration.")?;
+            let decl = row.decl.ok_or(tr!(
+                "The server did not return its declaration.",
+                "Сервер не вернул объявление."
+            ))?;
             let renamed = rename_field(&decl, &target.field, new_name).ok_or_else(|| {
-                format!(
+                tr_format!(
                     "{} {} has no field {}.",
+                    "В {} {} нет поля {}.",
                     target.kind.label(),
                     target.name,
                     target.field
@@ -946,9 +967,13 @@ fn rename(
             (renamed, true)
         }
         Some(_) => (
-            target
-                .inferred_text(struct_name, new_name)
-                .ok_or_else(|| format!("The inferred struct has no field {}.", target.field))?,
+            target.inferred_text(struct_name, new_name).ok_or_else(|| {
+                tr_format!(
+                    "The inferred struct has no field {}.",
+                    "В восстановленной структуре нет поля {}.",
+                    target.field
+                )
+            })?,
             false,
         ),
     };
@@ -967,7 +992,13 @@ fn rename(
                     .map(|r| format!("{} {}: {}", r.kind.label(), r.name, r.message))
             })
             .or(defined.reply.message.clone())
-            .unwrap_or_else(|| "The server did not store the type.".into());
+            .unwrap_or_else(|| {
+                tr!(
+                    "The server did not store the type.",
+                    "Сервер не сохранил тип."
+                )
+                .into()
+            });
         return Err(reason);
     }
     let mut steps: Vec<TypeStep> = defined.steps;
@@ -987,8 +1018,9 @@ fn rename(
             ApplyStatus::Applied | ApplyStatus::Unchanged => {}
             ApplyStatus::Partial => warning = Some(applied.reply.explanation()),
             _ => {
-                warning = Some(format!(
+                warning = Some(tr_format!(
                     "The struct was stored, but {} was not set to it: {}",
+                    "Структура сохранена, но не удалось применить её к {} · {}",
                     inferred.shown,
                     applied.reply.explanation()
                 ))

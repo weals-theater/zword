@@ -250,7 +250,10 @@ impl Tab {
 
     pub fn attach_session(&mut self, id: String) {
         if !valid_session_id(&id) {
-            self.state.activity.error("Invalid Zword session ID.");
+            self.state.activity.error(tr!(
+                "Invalid Zword session ID.",
+                "Неверный идентификатор сеанса Zword."
+            ));
             return;
         }
         self.dormant = None;
@@ -267,7 +270,8 @@ impl Tab {
             ..SessionUi::default()
         };
         let generation = self.worker.attach(id);
-        self.state.begin_open("Local session".into(), generation);
+        self.state
+            .begin_open(tr!("Local session", "Локальный сеанс").into(), generation);
     }
 
     /// Attach to a session and show `navigation` (an artifact the agent
@@ -291,8 +295,9 @@ impl Tab {
     }
 
     pub fn restore_shelved(&mut self, saved: Workspace) {
-        self.state.activity.log(format!(
+        self.state.activity.log(tr_format!(
             "Restored the last place in this file (saved for {})",
+            "Восстановлена последняя позиция в файле (сохранена для {})",
             saved.path.display()
         ));
         self.pending_workspace = Some(saved);
@@ -379,14 +384,23 @@ impl Tab {
             return;
         };
         let modal = egui::Modal::new(egui::Id::unique("workspace_changed")).show(ctx, |ui| {
-            widgets::confirmation(ui, "The saved file has changed");
+            widgets::confirmation(
+                ui,
+                tr!("The saved file has changed", "Сохранённый файл изменился"),
+            );
             ui.label(text::ui(text::display_label(&path.display().to_string())));
             ui.add_space(tokens::S5);
             ui.horizontal(|ui| {
-                if ui.add(widgets::action("Dismiss")).clicked() {
+                if ui.add(widgets::action(tr!("Dismiss", "Закрыть"))).clicked() {
                     self.changed_workspace = None;
                 }
-                if ui.add(widgets::primary("Open changed file")).clicked() {
+                if ui
+                    .add(widgets::primary(tr!(
+                        "Open changed file",
+                        "Открыть изменённый файл"
+                    )))
+                    .clicked()
+                {
                     self.changed_workspace = None;
                     self.reopen = Some(path);
                 }
@@ -467,7 +481,13 @@ impl Tab {
                     self.analysis = None;
                 }
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    self.analysis_error = Some("Analysis worker disconnected.".into());
+                    self.analysis_error = Some(
+                        tr!(
+                            "Analysis worker disconnected.",
+                            "Потеряно соединение с потоком анализа."
+                        )
+                        .into(),
+                    );
                     self.analysis = None;
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => break,
@@ -500,12 +520,18 @@ impl Tab {
         let totals = progress
             .totals
             .map(|[complete, partial, unsupported, failed]| {
-                let mut text = format!("{complete} complete · {partial} partial");
+                let mut text = tr_format!(
+                    "{complete} complete · {partial} partial",
+                    "полностью {complete} · частично {partial}"
+                );
                 if unsupported > 0 {
-                    text.push_str(&format!(" · {unsupported} unsupported"));
+                    text.push_str(&tr_format!(
+                        " · {unsupported} unsupported",
+                        " · не поддерживается {unsupported}"
+                    ));
                 }
                 if failed > 0 {
-                    text.push_str(&format!(" · {failed} failed"));
+                    text.push_str(&tr_format!(" · {failed} failed", " · ошибок {failed}"));
                 }
                 text
             });
@@ -535,14 +561,20 @@ impl Tab {
             return;
         }
         let modal = egui::Modal::new(egui::Id::unique("analyze_large_file")).show(ctx, |ui| {
-            widgets::confirmation(ui, "Analyze this file?");
-            ui.label("This file is at least 50 MB. Analysis can run in the background.");
+            widgets::confirmation(ui, tr!("Analyze this file?", "Проанализировать файл?"));
+            ui.label(tr!(
+                "This file is at least 50 MB. Analysis can run in the background.",
+                "Размер файла не менее 50 МБ. Анализ можно выполнить в фоне."
+            ));
             ui.add_space(tokens::S5);
             ui.horizontal(|ui| {
-                if ui.add(widgets::action("Later")).clicked() {
+                if ui.add(widgets::action(tr!("Later", "Позже"))).clicked() {
                     self.prompt_analysis = false;
                 }
-                if ui.add(widgets::primary("Analyze")).clicked() {
+                if ui
+                    .add(widgets::primary(tr!("Analyze", "Анализировать")))
+                    .clicked()
+                {
                     self.start_analysis(ctx);
                 }
             });
@@ -591,9 +623,10 @@ impl Tab {
                     return;
                 } else if self.details.panel != DetailPanel::Strings || self.options.line.is_some()
                 {
-                    self.state
-                        .activity
-                        .error("No function matches the initial selection.");
+                    self.state.activity.error(tr!(
+                        "No function matches the initial selection.",
+                        "Исходному выбору не соответствует ни одна функция."
+                    ));
                     self.script = Script::Shot;
                     return;
                 }
@@ -619,9 +652,10 @@ impl Tab {
                         view.select_line(line);
                         view.scroll_pseudo_to = Some(line);
                     } else if let Some(line) = self.options.line {
-                        self.state
-                            .activity
-                            .error(format!("Pseudocode line {line} was not returned."));
+                        self.state.activity.error(tr_format!(
+                            "Pseudocode line {line} was not returned.",
+                            "В ответе нет строки псевдокода {line}."
+                        ));
                     }
                 }
                 if self.options.show_annotations && self.state.view.is_some() {

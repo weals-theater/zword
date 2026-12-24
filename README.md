@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 9229)
-Total output lines: 256
-
 <p align="center"><strong><a href="README.en.md">English version</a> · <a href="README.ru.md">Сборка и первый пример</a></strong></p>
 
 <p align="center"><img src="docs/assets/zword-banner.png" alt="Zword" width="560"></p>
@@ -110,7 +107,9 @@ Zword читает исполняемые файлы, библиотеки, пр
 | Python 3.12 (ELF x64, без символов) | 12 247 | 8,96 с | 0 |
 | Apple Mach-O (arm64) | 13 905 | 7,53 с | 0 |
 
-**Провер…229 tokens truncated…-m4.json). Методика, определения показателей и команда для повторения — в [benchmarks/scorecard](benchmarks/scorecard/README.md). Доказательства и правила отбора наборов опубликованных сравнений — в разделе [«Замеры»](benchmarks/README.md).
+**Проверка выполнением.** При каждом запуске проверок функции tar и notepad компилируются и выполняются в сравнении с оригинальными бинарными файлами: 339 функций проходят проверку.
+
+Данные получены на выпускной сборке 0.2.4 (коммит `1ba4e3e21`, с профилированием выполнения; SHA-256 zword-mcp — `44d6b277a9761d25`) 21 декабря 2026 года в Linux на машине с 32 процессорами. Каждый файл анализировался в новом хранилище; все пять запускались одновременно, время указано отдельно для каждого. Запуск сохранён в [baseline-1ba4e3e21-m4.json](benchmarks/scorecard/baseline-1ba4e3e21-m4.json). Методика, определения показателей и команда для повторения — в [benchmarks/scorecard](benchmarks/scorecard/README.md). Доказательства и правила отбора наборов опубликованных сравнений — в разделе [«Замеры»](benchmarks/README.md).
 
 ## Быстрый старт
 
